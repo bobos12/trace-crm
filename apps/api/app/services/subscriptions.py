@@ -112,6 +112,7 @@ class EventIn(_In):
     occurred_at: datetime
     provider: str = Field(default="stripe", min_length=1, max_length=40)
     test: bool = False
+    backfill: bool = False  # a one-off import of past events: everything applies except the bell notifications
     customer: CustomerIn
     subscription: SubscriptionIn
     payment: PaymentIn | None = None
@@ -291,13 +292,17 @@ def ingest(db: Session, ev: EventIn) -> dict:
     db.add(SubscriptionEvent(event_id=ev.event_id, subscription_id=sub.id, type=ev.type, occurred_at=ev.occurred_at,
                              amount_cents=amount, data=data))
 
-    # history on the person, and the team's bell
+    # history on the person, and the team's bell (not for a backfill of past events)
+    def notify(title: str) -> None:
+        if not ev.backfill:
+            _notify(db, contact, sub, title, ev.occurred_at)
+
     label = " · ".join(p for p in (sub.plan_name, price_label(sub)) if p)
     if created:
         log_activity(db, contact.id, "subscription_started", f"Subscribed on the website{': ' + label if label else ''}",
                      subscription_id=str(sub.id))
         _became_customer(db, contact)
-        _notify(db, contact, sub, f"New subscriber: {_who(contact)}", ev.occurred_at)
+        notify(f"New subscriber: {_who(contact)}")
     if ev.type == "payment.succeeded":
         log_activity(db, contact.id, "subscription_payment", f"Payment received: {_money(amount, sub.currency)}",
                      subscription_id=str(sub.id))
@@ -306,13 +311,13 @@ def ingest(db: Session, ev: EventIn) -> dict:
         log_activity(db, contact.id, "subscription_payment_failed",
                      f"Payment failed: {_money(amount, sub.currency)}{f' ({reason})' if reason else ''}",
                      subscription_id=str(sub.id))
-        _notify(db, contact, sub, f"Payment failed: {_who(contact)}", ev.occurred_at)
+        notify(f"Payment failed: {_who(contact)}")
     if not created and sub.status != old_status:
         log_activity(db, contact.id, "subscription_status",
                      f"Subscription {STATUS_LABELS[old_status]} → {STATUS_LABELS[sub.status]}",
                      subscription_id=str(sub.id), old=old_status, new=sub.status)
         if sub.status == "canceled":
-            _notify(db, contact, sub, f"Subscription canceled: {_who(contact)}", ev.occurred_at)
+            notify(f"Subscription canceled: {_who(contact)}")
         elif old_status == "canceled":
             _became_customer(db, contact)
     contact.updated_at = now

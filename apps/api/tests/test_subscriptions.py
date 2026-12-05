@@ -144,6 +144,19 @@ def test_bad_events_are_rejected_with_the_reason(site):
     assert r.status_code == 422
 
 
+def test_a_backfill_applies_everything_but_rings_no_bell(site, db):
+    post(site, {**SAMPLE, "backfill": True})
+    post(site, event("evt_old_fail", "payment.failed", "2026-12-06T00:00:00Z", backfill=True,
+                     subscription={"status": None}, payment={"amount_cents": 29900}))
+    post(site, event("evt_old_cancel", "subscription.canceled", "2026-12-07T00:00:00Z", backfill=True,
+                     subscription={"status": "canceled"}))
+    db.expire_all()
+    assert db.scalar(select(Subscription.status)) == "canceled"
+    assert db.scalar(select(Contact.lead_status).where(Contact.email == "pat.owner@gmail.com")) == "won"
+    assert db.scalar(select(func.count()).select_from(SubscriptionEvent)) == 3
+    assert db.scalar(select(func.count()).select_from(Notification).where(Notification.kind == "subscription")) == 0
+
+
 def test_test_events_are_checked_but_not_stored(site, db):
     r = post(site, {**SAMPLE, "test": True})
     assert r.status_code == 200 and r.json() == {"ok": True, "test": True, "stored": False}

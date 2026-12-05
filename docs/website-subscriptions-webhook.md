@@ -73,6 +73,7 @@ Payment events add a `payment` object:
 | `occurred_at` | yes | ISO 8601. Used to ignore stale events that arrive out of order. |
 | `provider` | no | Default `stripe`. |
 | `test` | no | `true` = validate the payload and answer, but store nothing. Use it while building. |
+| `backfill` | no | `true` = a one-off import of past events. Stored and applied as usual (Won, campaigns stopped, history), but no bell notifications. |
 | `customer.email` | yes | How the CRM matches the person. An existing prospect with this email is reused. |
 | `customer.id`, `first_name`, `last_name` (or `name`), `phone`, `company_name`, `website` | no | Send what you have. Empty CRM fields are filled in, existing ones are never overwritten. |
 | `subscription.id` | yes | The provider's subscription id (or order id for one-time). Must be the same on every event for that subscription. |
