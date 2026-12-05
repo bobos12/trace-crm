@@ -94,6 +94,9 @@ class Settings(BaseSettings):
     # Bearer secret trace-studio.tech sends with every tracking batch (POST /api/track/site-events). The same value
     # goes in the website's TRACKING_WEBHOOK_SECRET. The endpoint answers 503 while it is unset.
     tracking_webhook_secret: str | None = None
+    # Bearer secret trace-studio.tech sends with every payment/subscription event (POST /api/subscriptions/webhook).
+    # Separate from the tracking secret: these events add paying customers. The endpoint answers 503 while unset.
+    subscription_webhook_secret: str | None = None
 
     @field_validator("database_url")
     @classmethod
@@ -166,6 +169,8 @@ class Settings(BaseSettings):
             problems.append("CRON_SECRET must be at least 32 characters")
         if self.tracking_webhook_secret is not None and len(self.tracking_webhook_secret) < 32:
             problems.append("TRACKING_WEBHOOK_SECRET must be at least 32 characters")
+        if self.subscription_webhook_secret is not None and len(self.subscription_webhook_secret) < 32:
+            problems.append("SUBSCRIPTION_WEBHOOK_SECRET must be at least 32 characters")
         if self.is_production:
             if not self.cookie_secure:
                 problems.append("COOKIE_SECURE must be true in production")

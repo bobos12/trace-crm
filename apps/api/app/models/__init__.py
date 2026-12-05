@@ -12,6 +12,8 @@ from app.models.crm import (
     ImportBatch,
     Notification,
     PipelineStage,
+    Subscription,
+    SubscriptionEvent,
     Tag,
     WebsiteAudit,
     contact_tags,
@@ -38,6 +40,8 @@ from app.models.mail import (
 from app.models.tracking import DemoEvent, DemoSession, EngagedHidden, SiteEvent, SiteVisitor, TrackedLink, TrackingEvent
 
 __all__ = [
+    "Subscription",
+    "SubscriptionEvent",
     "EngagedHidden",
     "SiteEvent",
     "SiteVisitor",

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
-  Archive, ArrowRightLeft, Bell, CheckCircle2, CircleDot, ClipboardCheck, ClipboardPen, Eye, FileSignature, Globe, History,
+  Archive, ArrowRightLeft, BadgeDollarSign, CircleAlert, CreditCard, MailX, Bell, CheckCircle2, CircleDot, ClipboardCheck, ClipboardPen, Eye, FileSignature, Globe, History,
   ListPlus, Mail, MessageSquareReply, NotebookPen, Pencil, Phone, PhoneCall, PlayCircle, RotateCcw, Sparkles, Trash2,
   UserRoundCheck, UserRoundPen,
 } from "lucide-react";
@@ -23,6 +23,9 @@ const ICONS: Record<string, LucideIcon> = {
   site_visit: Globe, site_demo_opened: Eye, site_video_watched: PlayCircle, site_application_started: ClipboardPen,
   site_application_completed: FileSignature, site_callback_request: PhoneCall, site_contact_tap: Phone,
   site_demo_form: ClipboardCheck, site_identify: UserRoundPen,
+  // website subscriptions
+  subscription_started: CreditCard, subscription_payment: BadgeDollarSign, subscription_payment_failed: CircleAlert,
+  subscription_status: ArrowRightLeft, campaigns_stopped: MailX,
 };
 
 export function ActivityTab({ contactId }: { contactId: string }) {

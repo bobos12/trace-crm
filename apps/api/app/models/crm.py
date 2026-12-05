@@ -291,3 +291,52 @@ class AiPersonalization(UUIDPk, Timestamps, Base):
     error: Mapped[str | None] = mapped_column(Text)
     approved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+SUBSCRIPTION_STATUSES = ("active", "trialing", "past_due", "paused", "canceled")
+
+
+class Subscription(UUIDPk, Timestamps, Base):
+    """A paying customer from the website (trace-studio.tech → POST /api/subscriptions/webhook). Kept apart from the
+    Opportunities board: one row per subscription at the payment provider, linked to the person by email."""
+
+    __tablename__ = "subscriptions"
+    __table_args__ = (
+        UniqueConstraint("provider", "external_id", name="uq_subscriptions_provider_external_id"),
+        CheckConstraint(f"status in {SUBSCRIPTION_STATUSES}", name="status"),
+        Index("ix_subscriptions_status_started", "status", "started_at"),
+    )
+
+    contact_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(40))  # e.g. stripe
+    external_id: Mapped[str] = mapped_column(String(200))  # the provider's subscription id
+    customer_ref: Mapped[str | None] = mapped_column(String(200))  # the provider's customer id
+    plan_name: Mapped[str | None] = mapped_column(String(200))
+    amount_cents: Mapped[int | None] = mapped_column(BigInteger)  # per billing interval
+    currency: Mapped[str] = mapped_column(String(3), default="usd", server_default="usd")
+    interval: Mapped[str | None] = mapped_column(String(20))  # day|week|month|year|one_time
+    status: Mapped[str] = mapped_column(String(20), default="active", server_default="active")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    canceled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_payment_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_payment_cents: Mapped[int | None] = mapped_column(BigInteger)
+    paid_total_cents: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SubscriptionEvent(UUIDPk, Base):
+    """Every event the website sent, once (``event_id`` makes retries harmless). ``data`` keeps only the documented
+    fields, never card or bank details."""
+
+    __tablename__ = "subscription_events"
+
+    event_id: Mapped[str] = mapped_column(String(200), unique=True)
+    subscription_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("subscriptions.id", ondelete="CASCADE"), index=True)
+    type: Mapped[str] = mapped_column(String(40))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
+    amount_cents: Mapped[int | None] = mapped_column(BigInteger)
+    data: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))

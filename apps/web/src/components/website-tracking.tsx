@@ -19,7 +19,7 @@ function copy(text: string, what: string) {
   navigator.clipboard.writeText(text).then(() => toast.success(`${what} copied`), () => toast.error("Couldn't copy"));
 }
 
-function CopyRow({ label, value, shown = value, hint }: { label: string; value: string; shown?: string; hint?: React.ReactNode }) {
+export function CopyRow({ label, value, shown = value, hint }: { label: string; value: string; shown?: string; hint?: React.ReactNode }) {
   return (
     <div className="grid gap-1">
       <span className="text-sm font-medium">{label}</span>

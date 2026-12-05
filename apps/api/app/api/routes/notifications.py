@@ -38,6 +38,7 @@ def _out(n: Notification, task: CrmTask | None) -> dict:
         "contact_id": str(n.contact_id) if n.contact_id else None, "task_id": str(n.task_id) if n.task_id else None,
         "task_type": (n.data or {}).get("task_type"), "contact_name": (n.data or {}).get("contact_name"),
         "due_at": (n.data or {}).get("due_at"), "timezone": (n.data or {}).get("timezone"),
+        "subscription_id": (n.data or {}).get("subscription_id"),
         "task_status": status_of(task) if task else "deleted",
         "created_at": n.created_at.isoformat(), "fire_at": n.fire_at.isoformat(),
         "read": n.read_at is not None,

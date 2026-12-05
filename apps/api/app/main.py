@@ -100,6 +100,7 @@ def create_app() -> FastAPI:
         inbox,
         notifications,
         opportunities,
+        subscriptions,
         suppressions,
         tracking,
         unsubscribe,
@@ -108,13 +109,15 @@ def create_app() -> FastAPI:
     from app.api.routes import settings as settings_routes
 
     for module in (auth, dashboard, contacts, companies, settings_routes, email_accounts, campaigns, inbox, crm,
-                   opportunities, notifications, suppressions, analytics, unsubscribe, cron, imports, video_assets, tracking):
+                   opportunities, notifications, suppressions, analytics, unsubscribe, cron, imports, video_assets, tracking,
+                   subscriptions):
         app.include_router(module.router)
     app.include_router(video_assets.public_router)
     app.include_router(tracking.public_router)
     app.include_router(tracking.demo_router)
     app.include_router(campaigns.templates_router)
     app.include_router(opportunities.notes_router)
+    app.include_router(subscriptions.webhook_router)
 
     problems = settings.validate_for_runtime()
     if problems:

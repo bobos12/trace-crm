@@ -27,6 +27,7 @@ import { OpportunityTable } from "@/components/opportunities/opportunity-table";
 import { OpportunityPanel, PANEL_TABS, type PanelTab } from "@/components/opportunities/opportunity-panel";
 import { StageManager } from "@/components/opportunities/stage-manager";
 import { NewOpportunityDialog } from "@/components/opportunities/new-opportunity";
+import { OpportunitySections } from "@/components/opportunities/section-tabs";
 import { dueLabel, money } from "@/components/opportunities/shared";
 import { api, errorMessage } from "@/lib/api";
 import { fullName, num } from "@/lib/format";
@@ -225,6 +226,7 @@ function OpportunitiesBoard() {
   const totalValue = cols.reduce((s, x) => s + x.value_cents, 0);
   return (
     <>
+      <OpportunitySections />
       <PageHeader
         title="Opportunities"
         description={view === "board" && board.data ? `${num(total)} ${active ? "matching" : total === 1 ? "opportunity" : "opportunities"}${totalValue ? ` · ${money(totalValue)} in deals` : ""}` : "Every opportunity in the workspace, with who owns it."}

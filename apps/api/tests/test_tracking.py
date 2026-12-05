@@ -375,3 +375,43 @@ def test_attribution_check_says_plainly_when_nothing_links_a_visit(client, db, o
     assert "Campaign emails containing the demo link: 1" in text
     assert "Tracked links ever created: 0" in text
     assert "cannot be attributed" in text and "not used to identify anyone" in text
+
+
+# --- bell notices for demo and video clicks ---------------------------------------------------------
+
+def _click_notices(db):
+    from app.models import Notification
+
+    return db.scalars(select(Notification).where(Notification.kind == "demo_click")).all()
+
+
+def test_a_person_clicking_the_demo_notifies_the_team_once(client, db, visitor, outbox, compliance):  # noqa: F811
+    _, ids = _send(client, db, ["a@one.com"])
+    demo = _links(db, ids["a@one.com"], "demo")[0]
+    _click(visitor, demo.token)
+    _click(visitor, demo.token)  # a second click on the same link adds nothing
+    db.expire_all()
+    notes = _click_notices(db)
+    assert len(notes) == 1  # the one admin
+    assert notes[0].title.endswith("clicked the demo") and str(notes[0].contact_id) == str(ids["a@one.com"])
+    assert notes[0].data["tab"] == "engagement"
+
+
+def test_clicking_the_video_thumbnail_notifies_the_team(client, db, visitor, outbox, compliance):  # noqa: F811
+    from app.models import VideoAsset
+
+    db.add(VideoAsset(filename="intro.mp4", size_bytes=1, status="ready", link_url=SITE))
+    db.commit()
+    _, ids = _send(client, db, ["a@one.com"])
+    _click(visitor, _links(db, ids["a@one.com"], "link")[0].token)
+    db.expire_all()
+    notes = _click_notices(db)
+    assert len(notes) == 1 and notes[0].title.endswith("clicked the video thumbnail")
+
+
+def test_scanners_and_ordinary_links_do_not_notify(client, db, visitor, outbox, compliance):  # noqa: F811
+    _, ids = _send(client, db, ["a@one.com"])
+    _click(visitor, _links(db, ids["a@one.com"], "link")[0].token)  # "our work": not a demo or a video
+    _click(visitor, _links(db, ids["a@one.com"], "demo")[0].token, **{"User-Agent": ""})  # scanner: no user agent
+    db.expire_all()
+    assert _click_notices(db) == []

@@ -675,7 +675,7 @@ export type ActivityItem = { id: string; type: string; summary: string; at: stri
 export type AppNotification = {
   id: string;
   kind: "task_reminder" | "task_overdue" | "security" | "mailbox" | "assignment" | "demo_completed" | "suppression"
-    | "callback_request";
+    | "callback_request" | "demo_click" | "subscription";
   title: string;
   body: string | null;
   contact_id: string | null;
@@ -684,6 +684,7 @@ export type AppNotification = {
   contact_name: string | null;
   due_at: string | null;
   timezone: string | null;
+  subscription_id?: string | null;
   task_status: TaskStatus | "deleted";
   created_at: string;
   fire_at: string;
@@ -882,4 +883,30 @@ export type ContactOutreach = {
     previous_campaign_name: string | null;
     too_close: boolean;
   }[];
+};
+
+export type SubscriptionStatus = "active" | "trialing" | "past_due" | "paused" | "canceled";
+
+export type SubscriptionRow = {
+  id: string; contact_id: string; first_name: string | null; last_name: string | null; email: string; phone: string | null;
+  company_name: string | null; provider: string; external_id: string; plan_name: string | null; amount_cents: number | null;
+  currency: string; interval: string | null; status: SubscriptionStatus; monthly_cents: number; started_at: string | null;
+  current_period_end: string | null; cancel_at_period_end: boolean; canceled_at: string | null;
+  last_payment_at: string | null; last_payment_cents: number | null; paid_total_cents: number; last_event_at: string | null;
+};
+
+export type SubscriptionSummary = {
+  counts: Record<SubscriptionStatus, number>; total: number; mrr_cents: number; new_30d: number; canceled_30d: number;
+};
+
+export type SubscriptionList = { items: SubscriptionRow[]; total: number; page: number; page_size: number; summary: SubscriptionSummary };
+
+export type SubscriptionDetail = SubscriptionRow & {
+  customer_ref: string | null; website: string | null;
+  events: { id: string; type: string; occurred_at: string; amount_cents: number | null; failure_reason: string | null }[];
+  other_subscriptions: { id: string; plan_name: string | null; status: SubscriptionStatus; started_at: string | null }[];
+};
+
+export type SubscriptionConnection = {
+  endpoint: string; configured: boolean; secret: string | null; last_received_at: string | null; events: number;
 };

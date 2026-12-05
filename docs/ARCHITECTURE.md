@@ -115,6 +115,15 @@ demo site.
    unmatched ones wait under the visitor. Only spec-listed keys are kept, events with payment/password content are
    dropped, a content hash dedupes retries. Engaged Prospects counts website demo visits, completed applications and
    watched video; a `callback_request` makes the prospect High, lists them first and notifies admins and the owner.
+6. A person's first human click on a Demo link, or on a video preview (thumbnail/bar → a video asset's `link_url`),
+   adds a `demo_click` bell notice for admins and the opportunity owner (once per link; scanner clicks only count if
+   later verified human).
+
+Website subscriptions (`services/subscriptions.py`, spec `docs/website-subscriptions-webhook.md`): the website's
+server posts payment events to `POST /api/subscriptions/webhook` with `Authorization: Bearer
+<SUBSCRIPTION_WEBHOOK_SECRET>`. Customers are matched by email; `event_id` dedupes retries; stale events don't
+overwrite newer state. A new subscriber becomes Won, leaves every campaign and notifies admins + owner. They are listed
+in Opportunities → Website subscriptions (`subscriptions`, `subscription_events`), never on the pipeline board.
 
 `/t/*` must reach the API: Next rewrites it in development and on Vercel; a reverse proxy in front of both must route
 `/t/*` like `/api/*` and `/u/*`.

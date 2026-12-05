@@ -45,6 +45,7 @@ from app.models import (
     TrackedLink,
     TrackingEvent,
     User,
+    VideoAsset,
 )
 from app.models.base import utcnow
 from app.services import app_settings
@@ -315,9 +316,36 @@ def _log_click(db: Session, link: TrackedLink, event: TrackingEvent) -> None:
     if link.contact_id is None or _activity_exists(db, link.contact_id, "email_click", "link_id", str(link.id)):
         return
     what = link.label or link.destination_url or "a link"
+    campaign = _campaign_name(db, link.campaign_id)
     _log(db, link.contact_id, "email_click", f"Clicked “{what}”", event.occurred_at, link_id=str(link.id),
          kind=link.kind, url=link.destination_url, campaign_id=str(link.campaign_id) if link.campaign_id else None,
-         campaign=_campaign_name(db, link.campaign_id))
+         campaign=campaign)
+    target = "demo" if link.kind == "demo" else "video" if _is_video_link(db, link.destination_url) else None
+    if target:
+        _notify_demo_click(db, link.contact_id, target, campaign, event.occurred_at)
+
+
+def _is_video_link(db: Session, url: str | None) -> bool:
+    """The email's video preview (thumbnail and the bar under it) links to a video asset's page."""
+    return bool(url) and db.scalar(select(VideoAsset.id).where(VideoAsset.link_url == url).limit(1)) is not None
+
+
+def _notify_demo_click(db: Session, contact_id, target: str, campaign: str | None, at: datetime) -> None:
+    """Bell notice for every active admin and the opportunity's owner: a person (not a scanner) opened the demo or
+    the video from an email. Once per link, like the timeline entry it comes with."""
+    contact = db.get(Contact, contact_id)
+    if contact is None:
+        return
+    users = set(db.scalars(select(User.id).where(User.role == "admin", User.is_active, User.deleted_at.is_(None))))
+    owner = db.scalar(select(CrmOpportunity.owner_id).where(CrmOpportunity.contact_id == contact_id))
+    if owner and db.scalar(select(User.id).where(User.id == owner, User.is_active, User.deleted_at.is_(None))):
+        users.add(owner)
+    who = " ".join(p for p in (contact.first_name, contact.last_name) if p) or contact.email
+    title = f"{who} clicked the {'demo' if target == 'demo' else 'video thumbnail'}"
+    body = " · ".join(p for p in (contact.company_name, campaign) if p) or contact.email
+    for uid in users:
+        db.add(Notification(user_id=uid, kind="demo_click", title=title[:300], body=body, contact_id=contact_id,
+                            fire_at=at, data={"tab": "engagement", "target": target}))
 
 
 def record_click(db: Session, token: str, hit: Hit) -> str | None:
