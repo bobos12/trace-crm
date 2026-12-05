@@ -22,6 +22,7 @@ celery.conf.update(
         "reconcile": {"task": "outreach.reconcile", "schedule": 300.0},
         "reminders": {"task": "outreach.reminders", "schedule": 60.0},
         "audiences": {"task": "outreach.sync_audiences", "schedule": 300.0},
+        "complete-finished": {"task": "outreach.complete_finished", "schedule": 300.0},
     },
 )
 
@@ -78,3 +79,10 @@ def sync_audiences() -> int:
     from app.workers import engine
 
     return engine.sync_audiences()
+
+
+@celery.task(name="outreach.complete_finished")
+def complete_finished() -> int:
+    from app.workers import engine
+
+    return engine.complete_finished()

@@ -179,6 +179,32 @@ def test_positive_reply_stops_followups_and_reaches_inbox(client, db, outbox, co
     assert client.post(f"/api/email-accounts/{mid}/sync").json()["processed"] == 0
 
 
+def test_campaign_completes_when_its_last_prospect_replies(client, db, outbox, compliance):
+    # no send follows a reply, so only the engine's sweep can close the campaign
+    mid = setup_mailbox(client, db)
+    [contact_id] = make_contacts(client, "owner@acmebail.com")
+    cid = setup_campaign(client, mid, [contact_id])
+    sending.send_due()
+    sent = db.scalar(select(SentMessage))
+    client.post(f"/api/email-accounts/{mid}/sandbox/simulate",
+                json={"sent_message_id": str(sent.id), "body": "Sounds good, let's talk Tuesday."})
+    assert client.get(f"/api/campaigns/{cid}").json()["status"] == "active"
+
+    assert engine.complete_finished() == 1
+    camp = client.get(f"/api/campaigns/{cid}").json()
+    assert camp["status"] == "completed" and camp["completed_at"]
+    assert engine.complete_finished() == 0
+
+
+def test_sweep_leaves_campaigns_with_prospects_still_waiting(client, db, outbox, compliance):
+    mid = setup_mailbox(client, db)
+    contact_ids = make_contacts(client, "a@acmebail.com", "b@acmebail.com")
+    cid = setup_campaign(client, mid, contact_ids)
+    sending.send_due()
+    assert engine.complete_finished() == 0  # both still wait for their follow-up
+    assert client.get(f"/api/campaigns/{cid}").json()["status"] == "active"
+
+
 def test_bounce_suppresses_and_invalidates(client, db, outbox, compliance):
     mid = setup_mailbox(client, db)
     [contact_id] = make_contacts(client, "gone@acmebail.com")

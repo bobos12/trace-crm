@@ -43,6 +43,14 @@ def sync_due(force: bool = False) -> int:
     return sum(inbound.sync_mailbox(i).get("processed", 0) for i in ids)
 
 
+def complete_finished() -> int:
+    """Running campaigns whose last prospects left without a send (replied, bounced, removed...) are completed."""
+    with SessionLocal() as db:
+        n = campaign_service.complete_finished(db)
+        db.commit()
+        return n
+
+
 def purge_tracking() -> dict:
     """Raw click/open/demo events past the retention period (Settings → Tracking)."""
     with SessionLocal() as db:
@@ -59,6 +67,7 @@ def tick(force_sync: bool = False) -> dict:
         "reconciled": sending.reconcile_unknown(),
         "reminders": reminders.tick(),
         "audience": sync_audiences(),
+        "completed": complete_finished(),
         "tracking_purged": purge_tracking(),
         "daily_summary": daily_summary.tick(),
     }

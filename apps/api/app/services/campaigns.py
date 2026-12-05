@@ -251,6 +251,21 @@ def maybe_complete(db: Session, campaign: Campaign) -> bool:
     return False
 
 
+def complete_finished(db: Session) -> int:
+    """Close running campaigns nobody is left in. maybe_complete runs after each send, but prospects also leave a
+    campaign by replying, bouncing, unsubscribing, being removed or stopped, missing data or a failed send; when the
+    last ones leave that way no send follows, and the campaign would stay Active with nothing left to send."""
+    live = select(CampaignContact.id).where(CampaignContact.campaign_id == Campaign.id,
+                                            CampaignContact.status.in_(LIVE))
+    pending = select(ScheduledMessage.id).where(ScheduledMessage.campaign_id == Campaign.id,
+                                                ScheduledMessage.status.in_(("queued", "sending", "unknown")))
+    enrolled = select(CampaignContact.id).where(CampaignContact.campaign_id == Campaign.id)
+    candidates = list(db.scalars(select(Campaign).where(
+        Campaign.status == "active", Campaign.deleted_at.is_(None),
+        enrolled.exists(), ~live.exists(), ~pending.exists())))
+    return sum(maybe_complete(db, c) for c in candidates)
+
+
 def enroll_contacts(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID], user: User | None,
                     *, reactivate_removed: bool = True) -> dict:
     """Add prospects. Skips the suppressed, invalid emails, closed stages, prospects already in the campaign, and
