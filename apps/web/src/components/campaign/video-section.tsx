@@ -16,6 +16,35 @@ const MAX_THUMBNAIL = 512 * 1024;
 const MAX_CUSTOM_THUMBNAIL = 3 * 1024 * 1024;
 const CUSTOM_THUMBNAIL_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const DEFAULT_CTA = "Get More Clients Now!";
+const DEFAULT_ACCENT = "#ff5a33";
+const ACCENT_PRESETS = [
+  ["#ff5a33", "Orange"],
+  ["#ffc21a", "Yellow"],
+  ["#22c55e", "Green"],
+  ["#3b82f6", "Blue"],
+  ["#ef4444", "Red"],
+  ["#ffffff", "White"],
+] as const;
+
+/** The colour of the line under the thumbnail and of the arrow in the button. */
+function AccentPicker({ id, value, readOnly, onChange }: { id: string; value: string | null | undefined; readOnly: boolean; onChange: (v: string | null) => void }) {
+  const current = (value || DEFAULT_ACCENT).toLowerCase();
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {ACCENT_PRESETS.map(([hex, label]) => (
+        <button key={hex} type="button" disabled={readOnly} aria-label={label} aria-pressed={current === hex} title={label}
+          onClick={() => onChange(hex === DEFAULT_ACCENT ? null : hex)}
+          className="size-6 rounded-full border ring-offset-2 ring-offset-background disabled:opacity-50 aria-pressed:ring-2 aria-pressed:ring-foreground"
+          style={{ backgroundColor: hex }} />
+      ))}
+      <label className="ml-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <input id={id} type="color" disabled={readOnly} value={current} className="h-6 w-8 cursor-pointer rounded border bg-transparent p-0"
+          onChange={(e) => onChange(e.target.value.toLowerCase() === DEFAULT_ACCENT ? null : e.target.value.toLowerCase())} />
+        Custom <span className="font-mono">{current}</span>
+      </label>
+    </div>
+  );
+}
 
 /** Filename and size, as they will show on the email. */
 export function AttachmentChip({ attachment }: { attachment: AttachmentInfo }) {
@@ -332,6 +361,10 @@ function ThumbnailSection<T extends VideoFields>({ step, asset, index, readOnly,
       <Field label="Button text" htmlFor={`video-cta-${index}`} hint="The dark bar under the thumbnail. Make sure it matches the video, such as its real length.">
         <Input id={`video-cta-${index}`} maxLength={80} disabled={readOnly} value={step.video_cta_text ?? ""} placeholder={DEFAULT_CTA}
           onChange={(e) => onChange({ ...step, video_cta_text: e.target.value || null })} />
+      </Field>
+      <Field label="Line colour" htmlFor={`video-accent-${index}`} hint="The line between the thumbnail and the button, and the arrow. Match it to the video’s colours.">
+        <AccentPicker id={`video-accent-${index}`} value={step.video_accent_color} readOnly={readOnly}
+          onChange={(v) => onChange({ ...step, video_accent_color: v })} />
       </Field>
     </div>
   );

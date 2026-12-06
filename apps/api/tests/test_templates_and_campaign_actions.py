@@ -142,3 +142,36 @@ def test_only_a_finished_campaign_can_be_relaunched(client, db, compliance):
     cid = setup_campaign(client, mid, make_contacts(client, "a@acme.com"))
     assert client.post(f"/api/campaigns/{cid}/relaunch").status_code == 409
     assert len(client.get("/api/campaigns").json()) == 1
+
+
+# --- the line colour ----------------------------------------------------------------------------------------------------
+
+def test_the_line_and_arrow_default_to_orange_and_take_the_chosen_colour():
+    assert render_email("S", "Hi", {}, video=VideoLink(LINK, "https://x/t.jpg")).html.count("#ff5a33") == 3
+    html = render_email("S", "Hi", {}, video=VideoLink(LINK, "https://x/t.jpg", accent="#ffc21a")).html
+    assert html.count("#ffc21a") == 3 and "#ff5a33" not in html
+
+
+def test_a_step_with_its_own_line_colour_sends_it(client, db, outbox, compliance):  # noqa: F811
+    aid = video_with_link(client)
+    mid = setup_mailbox(client, db)
+    setup_campaign(client, mid, make_contacts(client, "a@acme.com"), steps=[
+        {"subject": "Hi", "body": "Hi", "video_asset_id": aid, "video_preview": True, "video_accent_color": "#FFC21A"}])
+    assert sending.send_due() == {"sent": 1}
+    [m] = sent_files(outbox)
+    assert '<span style="color:#ffc21a">' in m.get_body(("html",)).get_content()
+
+
+def test_a_template_and_the_preview_keep_the_line_colour(client):
+    aid = video_with_link(client)
+    t = client.post("/api/templates", json=template(aid, video_accent_color="#22C55E")).json()
+    assert t["video_accent_color"] == "#22c55e"
+    html = client.post("/api/campaigns/preview", json={"subject": "S", "body": "B", "video_asset_id": aid,
+                                                       "video_preview": True, "video_accent_color": "#22c55e"}).json()["html"]
+    assert '<span style="color:#22c55e">' in html
+
+
+def test_a_line_colour_that_is_not_a_hex_colour_is_refused(client):
+    aid = video_with_link(client)
+    r = client.post("/api/templates", json=template(aid, video_accent_color='red"><script>'))
+    assert r.status_code == 422

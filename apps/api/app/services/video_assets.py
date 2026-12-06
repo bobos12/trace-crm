@@ -25,7 +25,7 @@ from app.models.base import utcnow
 from app.providers import mime
 from app.providers.base import Attachment, InlineImage
 from app.services import app_settings
-from app.services.rendering import DEFAULT_VIDEO_CTA, SignatureImage, VideoLink, signature_alt, signature_to_text
+from app.services.rendering import DEFAULT_VIDEO_CTA, VIDEO_ACCENT_COLOR, SignatureImage, VideoLink, signature_alt, signature_to_text
 
 VIDEO_TYPE = "video/mp4"
 # under Vercel's 4.5 MB request limit
@@ -379,19 +379,26 @@ def clean_cta(text: str | None) -> str:
     return " ".join((text or "").split())[:80] or DEFAULT_VIDEO_CTA
 
 
+def clean_accent(color: str | None) -> str:
+    """A #rrggbb colour, or the default. Anything else is ignored, since it ends up inside the email's HTML."""
+    color = (color or "").strip().lower()
+    return color if re.fullmatch(r"#[0-9a-f]{6}", color) else VIDEO_ACCENT_COLOR
+
+
 def _image_src(image: EmailImage, on_screen: bool) -> str:
     if on_screen:
         return f"data:{image.content_type};base64,{base64.b64encode(image.data).decode()}"
     return public_image_url(image) or f"cid:{thumbnail_cid(image)}"
 
 
-def video_link(asset: VideoAsset | None, image: EmailImage | None, cta: str | None, *, on_screen: bool = False) -> VideoLink | None:
+def video_link(asset: VideoAsset | None, image: EmailImage | None, cta: str | None, *, accent: str | None = None,
+               on_screen: bool = False) -> VideoLink | None:
     """The clickable preview. A real email loads the image from its public URL, so it adds nothing to the message and
     isn't listed as an attachment; previews in the app embed the same bytes. Outside a public address the image travels
     inside the email instead."""
     if asset is None or not asset.link_url:
         return None
-    return VideoLink(asset.link_url, _image_src(image, on_screen) if image else None, clean_cta(cta))
+    return VideoLink(asset.link_url, _image_src(image, on_screen) if image else None, clean_cta(cta), clean_accent(accent))
 
 
 def inline_images(asset: VideoAsset | None, image: EmailImage | None) -> list[InlineImage]:
@@ -404,7 +411,7 @@ def step_link(step: SequenceStep, *, on_screen: bool = False) -> VideoLink | Non
     if not step.video_preview:
         return None
     return video_link(step.video_asset, chosen_image(step.video_asset, step.video_thumbnail), step.video_cta_text,
-                      on_screen=on_screen)
+                      accent=step.video_accent_color, on_screen=on_screen)
 
 
 def step_inline_images(step: SequenceStep) -> list[InlineImage]:

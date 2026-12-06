@@ -33,7 +33,7 @@ class Rendered:
 
 DEFAULT_VIDEO_CTA = "Get More Clients Now!"
 VIDEO_BAR_COLOR = "#0f0f0d"
-VIDEO_ACCENT_COLOR = "#ff5a33"
+VIDEO_ACCENT_COLOR = "#ff5a33"  # the line under the thumbnail and the arrow, unless the email picks its own
 VIDEO_BLOCK_WIDTH = 600
 VIDEO_BLOCK_RADIUS = 14
 # Where the video goes in the body. Both forms are removed from what recipients see, so neither can be delivered as text
@@ -76,6 +76,7 @@ class VideoLink:
     url: str
     image_src: str | None = None  # public https in a real email (cid: without one), data: in an on-screen preview
     cta: str = DEFAULT_VIDEO_CTA
+    accent: str = VIDEO_ACCENT_COLOR  # always a #rrggbb value: it goes into style attributes unescaped
 
 
 @dataclass
@@ -102,7 +103,7 @@ def signature_image_html(image: SignatureImage) -> str:
 def _video_html(video: VideoLink) -> str:
     """Tables and inline styles only: no background images, positioning or scripts, which Gmail and Outlook drop. width=
     is what desktop Outlook obeys; the styles make it fluid elsewhere. Outlook also ignores border-radius, so it gets
-    square corners. The arrow is U+25BA because phones turn U+25B6 into an emoji, and an emoji can't be orange."""
+    square corners. The arrow is U+25BA because phones turn U+25B6 into an emoji, and an emoji can't take the accent colour."""
     url = html.escape(video.url, quote=True)
     cta = html.escape(video.cta)
     image = ""
@@ -115,7 +116,7 @@ def _video_html(video: VideoLink) -> str:
                  f'style="display:block;width:100%;max-width:{VIDEO_BLOCK_WIDTH}px;height:auto;border:0;outline:none;'
                  f'border-radius:{VIDEO_BLOCK_RADIUS}px {VIDEO_BLOCK_RADIUS}px 0 0">'
                  '</a></td></tr>'
-                 f'<tr><td height="4" bgcolor="{VIDEO_ACCENT_COLOR}" style="height:4px;background-color:{VIDEO_ACCENT_COLOR};'
+                 f'<tr><td height="4" bgcolor="{video.accent}" style="height:4px;background-color:{video.accent};'
                  'padding:0;line-height:4px;font-size:4px">&nbsp;</td></tr>')
     # desktop Outlook ignores max-width and would stretch the bar across the pane: it alone reads this fixed-width wrapper
     return (f'<!--[if mso]><table role="presentation" width="{VIDEO_BLOCK_WIDTH}" cellpadding="0" cellspacing="0" border="0">'
@@ -126,7 +127,7 @@ def _video_html(video: VideoLink) -> str:
             f'border-radius:{radius}">'
             f'<a href="{url}" target="_blank" style="display:block;padding:18px 16px;color:#f5f2ea;font-family:Arial,'
             f'sans-serif;font-size:20px;font-weight:bold;line-height:26px;text-align:center;text-decoration:none">'
-            f'<span style="color:{VIDEO_ACCENT_COLOR}">&#9658;</span>&nbsp;&nbsp;{cta}</a>'
+            f'<span style="color:{video.accent}">&#9658;</span>&nbsp;&nbsp;{cta}</a>'
             '</td></tr></table><!--[if mso]></td></tr></table><![endif]-->')
 
 

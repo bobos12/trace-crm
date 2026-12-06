@@ -493,6 +493,7 @@ def replace_steps(db: Session, campaign: Campaign, steps: list[dict]) -> None:
         step.video_asset_id = data.get("video_asset_id") if has_video else None
         step.video_thumbnail_id = data.get("video_thumbnail_id") if has_video else None
         step.video_cta_text = " ".join((data.get("video_cta_text") or "").split())[:80] or None
+        step.video_accent_color = (data.get("video_accent_color") or "").lower() or None
         new_list.append(step)
     for sid, s in existing.items():
         if sid not in keep_ids:
@@ -567,7 +568,7 @@ def duplicate(db: Session, campaign: Campaign, user: User | None) -> Campaign:
                             reply_in_thread=s.reply_in_thread, name=s.name, status=s.status,
                             video_asset_id=s.video_asset_id, video_preview=s.video_preview,
                             video_attach=s.video_attach, video_thumbnail_id=s.video_thumbnail_id,
-                            video_cta_text=s.video_cta_text))
+                            video_cta_text=s.video_cta_text, video_accent_color=s.video_accent_color))
     db.flush()
     return copy
 

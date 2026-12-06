@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, MailPlus, MoreHorizontal, Pause, Play, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, MailPlus, MoreHorizontal, Pause, Play, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ConfirmDialog, EmptyState, ErrorState, NativeSelect, PageHeader, StatusBadge } from "@/components/common";
+import { ConfirmDialog, EmptyState, ErrorState, PageHeader, StatusBadge } from "@/components/common";
 import { NewCampaignDialog } from "@/components/campaign/new-campaign-dialog";
 import { SendConfirmDialog } from "@/components/campaign/send-confirm-dialog";
 import { useCanWrite } from "@/components/app-shell";
@@ -18,14 +18,46 @@ import { api, errorMessage } from "@/lib/api";
 import { num, pct, relTime } from "@/lib/format";
 import type { Campaign } from "@/lib/types";
 
-const STATUS_FILTERS = [
-  ["", "All"],
-  ["active", "Active"],
-  ["draft", "Draft"],
-  ["scheduled", "Scheduled"],
-  ["paused,error", "Paused"],
-  ["completed,stopped", "Finished"],
-] as const;
+type SortKey = "name" | "status" | "leads" | "sent" | "replied" | "reply_rate" | "emails" | "created";
+type Sort = { key: SortKey; order: "asc" | "desc" };
+const TEXT_KEYS: SortKey[] = ["name", "status"];
+
+function sortValue(c: Campaign, key: SortKey): string | number {
+  switch (key) {
+    case "name": return c.name.toLowerCase();
+    case "status": return c.status;
+    case "leads": return c.stats.leads;
+    case "sent": return c.stats.sent;
+    case "replied": return c.stats.replied;
+    case "reply_rate": return c.stats.reply_rate ?? 0;
+    case "emails": return c.steps.length;
+    case "created": return c.created_at;
+  }
+}
+
+function sortCampaigns(items: Campaign[], sort: Sort): Campaign[] {
+  const dir = sort.order === "asc" ? 1 : -1;
+  return [...items].sort((a, b) => {
+    const x = sortValue(a, sort.key), y = sortValue(b, sort.key);
+    const cmp = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    // ties (e.g. every Active campaign) keep newest first
+    return cmp * dir || b.created_at.localeCompare(a.created_at);
+  });
+}
+
+/** A column header you click to sort by it; clicking again flips the order. Words start A→Z, numbers and dates biggest/newest first. */
+function SortHead({ label, k, sort, onSort, className }: { label: string; k: SortKey; sort: Sort; onSort: (s: Sort) => void; className?: string }) {
+  const active = sort.key === k;
+  return (
+    <TableHead className={className} aria-sort={active ? (sort.order === "asc" ? "ascending" : "descending") : undefined}>
+      <button type="button" className="inline-flex items-center gap-1 hover:text-foreground"
+        onClick={() => onSort({ key: k, order: active ? (sort.order === "asc" ? "desc" : "asc") : TEXT_KEYS.includes(k) ? "asc" : "desc" })}>
+        {label}
+        {active && (sort.order === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+      </button>
+    </TableHead>
+  );
+}
 
 const ACTION_DONE: Record<string, string> = { pause: "Campaign paused", resume: "Campaign resumed", archive: "Campaign archived", unarchive: "Campaign restored" };
 
@@ -123,17 +155,17 @@ function CampaignsList() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   const canWrite = useCanWrite();
-  const [status, setStatus] = React.useState("");
+  const [sort, setSort] = React.useState<Sort>({ key: "created", order: "desc" });
   const [archived, setArchived] = React.useState(false);
   // ?new=1 (e.g. from Imported Lists) opens the new-campaign wizard
   const [creating, setCreating] = React.useState(params.get("new") === "1");
 
   const list = useQuery({
-    queryKey: ["campaigns", status, archived],
-    queryFn: () => api<Campaign[]>("/api/campaigns", { query: { status, archived } }),
+    queryKey: ["campaigns", "", archived],
+    queryFn: () => api<Campaign[]>("/api/campaigns", { query: { archived } }),
   });
 
-  const items = list.data ?? [];
+  const items = React.useMemo(() => sortCampaigns(list.data ?? [], sort), [list.data, sort]);
   return (
     <>
       <PageHeader
@@ -148,13 +180,6 @@ function CampaignsList() {
         }
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <NativeSelect aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          {STATUS_FILTERS.map(([v, l]) => (
-            <option key={l} value={v}>
-              {l}
-            </option>
-          ))}
-        </NativeSelect>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
           Show archived
@@ -172,10 +197,10 @@ function CampaignsList() {
       ) : items.length === 0 ? (
         <EmptyState
           icon={Send}
-          title={status || archived ? "No campaigns match" : "No campaigns yet"}
-          description={status || archived ? "Try another filter." : "Create a campaign, write its sequence, enroll prospects and start sending."}
+          title={archived ? "No campaigns match" : "No campaigns yet"}
+          description={archived ? "Try another filter." : "Create a campaign, write its sequence, enroll prospects and start sending."}
           action={
-            canWrite && !status && !archived && (
+            canWrite && !archived && (
               <Button onClick={() => setCreating(true)}>
                 <Plus /> New campaign
               </Button>
@@ -187,14 +212,14 @@ function CampaignsList() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Campaign</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Prospects</TableHead>
-                <TableHead className="hidden text-right sm:table-cell">Sent</TableHead>
-                <TableHead className="hidden text-right md:table-cell">Replies</TableHead>
-                <TableHead className="hidden text-right md:table-cell">Reply rate</TableHead>
-                <TableHead className="hidden lg:table-cell">Emails</TableHead>
-                <TableHead className="hidden lg:table-cell">Created</TableHead>
+                <SortHead label="Campaign" k="name" sort={sort} onSort={setSort} />
+                <SortHead label="Status" k="status" sort={sort} onSort={setSort} />
+                <SortHead label="Prospects" k="leads" sort={sort} onSort={setSort} className="text-right" />
+                <SortHead label="Sent" k="sent" sort={sort} onSort={setSort} className="hidden text-right sm:table-cell" />
+                <SortHead label="Replies" k="replied" sort={sort} onSort={setSort} className="hidden text-right md:table-cell" />
+                <SortHead label="Reply rate" k="reply_rate" sort={sort} onSort={setSort} className="hidden text-right md:table-cell" />
+                <SortHead label="Emails" k="emails" sort={sort} onSort={setSort} className="hidden lg:table-cell" />
+                <SortHead label="Created" k="created" sort={sort} onSort={setSort} className="hidden lg:table-cell" />
                 {canWrite && <TableHead><span className="sr-only">Actions</span></TableHead>}
               </TableRow>
             </TableHeader>

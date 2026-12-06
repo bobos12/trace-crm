@@ -606,7 +606,8 @@ def _chosen_link(db: Session, body: PreviewIn, asset: VideoAsset | None, *, on_s
     if body.video_thumbnail_id and custom is None:
         raise HTTPException(422, "That thumbnail no longer exists; upload it again")
     image = video_assets.chosen_image(asset, custom)
-    return video_assets.video_link(asset, image, body.video_cta_text, on_screen=on_screen), image
+    return video_assets.video_link(asset, image, body.video_cta_text, accent=body.video_accent_color,
+                                   on_screen=on_screen), image
 
 
 def _preview_vars(db: Session, body: PreviewIn) -> tuple[dict, Campaign | None, str]:
@@ -734,6 +735,7 @@ def _apply_template(db: Session, t: EmailTemplate, body: TemplateIn) -> None:
     t.video_asset_id = body.video_asset_id if has_video else None
     t.video_thumbnail_id = body.video_thumbnail_id if has_video else None
     t.video_cta_text = " ".join((body.video_cta_text or "").split())[:80] or None
+    t.video_accent_color = (body.video_accent_color or "").lower() or None
 
 
 @templates_router.get("", response_model=list[TemplateOut])

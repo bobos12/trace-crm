@@ -1,10 +1,9 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileText, ListOrdered, Pencil, Plus, Trash2, Video } from "lucide-react";
+import { FileText, Pencil, Plus, Trash2, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmailEditor, type EmailEditorHandle } from "@/components/email-editor";
@@ -14,62 +13,18 @@ import { AttachmentChip, VideoSection, WarningList } from "@/components/campaign
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ConfirmDialog, EmptyState, ErrorState, Field, PageHeader, Spinner, StatusBadge } from "@/components/common";
+import { ConfirmDialog, EmptyState, ErrorState, Field, PageHeader, Spinner } from "@/components/common";
 import { useCanWrite } from "@/components/app-shell";
 import { api, errorMessage } from "@/lib/api";
-import { num, relTime } from "@/lib/format";
-import type { Campaign, PreviewResult, Template, VideoFields } from "@/lib/types";
-
-function SequenceSummary({ c }: { c: Campaign }) {
-  const dayOf = c.steps.map((_, i) => c.steps.slice(1, i + 1).reduce((sum, s) => sum + s.delay_days, 0));
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
-        <div className="min-w-0">
-          <CardTitle className="truncate text-base">
-            <Link href={`/campaigns/${c.id}?tab=sequence`} className="hover:underline">
-              {c.name}
-            </Link>
-          </CardTitle>
-          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-            <StatusBadge status={c.status} />
-            <span>
-              {num(c.stats.leads)} prospects · {num(c.stats.sent)} sent
-            </span>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <ol className="grid gap-2 border-l pl-4">
-          {c.steps.map((s, i) => {
-            const day = dayOf[i];
-            return (
-              <li key={s.id ?? i} className="relative text-sm">
-                <span className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-primary ring-4 ring-card" aria-hidden />
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-medium">
-                    {i === 0 ? s.subject || "No subject yet" : s.reply_in_thread ? "Follow-up in thread" : s.subject || "New thread"}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {i === 0 ? "Day 0" : `+${s.delay_days}${s.business_days ? " biz" : ""} → day ${day}`}
-                  </span>
-                </div>
-                <p className="line-clamp-2 text-xs text-muted-foreground">{s.body || "Empty body"}</p>
-              </li>
-            );
-          })}
-        </ol>
-      </CardContent>
-    </Card>
-  );
-}
+import { relTime } from "@/lib/format";
+import type { PreviewResult, Template, VideoFields } from "@/lib/types";
 
 type Draft = VideoFields & { id?: string; name: string; subject: string; body: string };
 
 /** The same check as a campaign email: what this template looks like with a sample prospect. */
 function TemplatePreview({ draft }: { draft: Draft }) {
-  const { subject, body, video_asset_id, video_preview, video_attach, video_thumbnail_id, video_cta_text } = draft;
-  const fields = { subject, body, video_asset_id: video_asset_id ?? null, video_preview: !!video_preview, video_attach: !!video_attach, video_thumbnail_id: video_thumbnail_id ?? null, video_cta_text: video_cta_text ?? null };
+  const { subject, body, video_asset_id, video_preview, video_attach, video_thumbnail_id, video_cta_text, video_accent_color } = draft;
+  const fields = { subject, body, video_asset_id: video_asset_id ?? null, video_preview: !!video_preview, video_attach: !!video_attach, video_thumbnail_id: video_thumbnail_id ?? null, video_cta_text: video_cta_text ?? null, video_accent_color: video_accent_color ?? null };
   const preview = useQuery({
     queryKey: ["template-preview", fields],
     queryFn: () => api<PreviewResult>("/api/campaigns/preview", { body: fields }),
@@ -231,40 +186,10 @@ function Templates({ canWrite }: { canWrite: boolean }) {
 
 export default function SequencesPage() {
   const canWrite = useCanWrite();
-  const campaigns = useQuery({ queryKey: ["campaigns", "", false], queryFn: () => api<Campaign[]>("/api/campaigns") });
   return (
     <>
-      <PageHeader title="Sequences" description="Every campaign’s steps at a glance. Edit a sequence inside its campaign." />
-      <div className="grid gap-8">
-        {campaigns.isError ? (
-          <ErrorState error={campaigns.error} onRetry={() => campaigns.refetch()} />
-        ) : campaigns.isPending ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            <Skeleton className="h-48" />
-            <Skeleton className="h-48" />
-          </div>
-        ) : campaigns.data.length === 0 ? (
-          <EmptyState
-            icon={ListOrdered}
-            title="No sequences yet"
-            description="Sequences live inside campaigns."
-            action={
-              canWrite && (
-                <Link href="/campaigns" className="text-sm font-medium text-signal hover:underline">
-                  Create a campaign
-                </Link>
-              )
-            }
-          />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {campaigns.data.map((c) => (
-              <SequenceSummary key={c.id} c={c} />
-            ))}
-          </div>
-        )}
-        <Templates canWrite={canWrite} />
-      </div>
+      <PageHeader title="Sequences" description="Your email templates. Edit a campaign’s own sequence inside that campaign." />
+      <Templates canWrite={canWrite} />
     </>
   );
 }

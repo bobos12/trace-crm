@@ -161,6 +161,8 @@ export type Step = {
   video_thumbnail_id?: string | null;
   /** text of the bar under the thumbnail */
   video_cta_text?: string | null;
+  /** #rrggbb of the line under the thumbnail and the arrow; null means the default orange */
+  video_accent_color?: string | null;
 };
 
 export type VideoThumbnail = {
@@ -382,7 +384,7 @@ export type CampaignAnalytics = {
   definitions: Record<string, string>;
 };
 
-export type VideoFields = Pick<Step, "video_asset_id" | "video_preview" | "video_attach" | "video_thumbnail_id" | "video_cta_text">;
+export type VideoFields = Pick<Step, "video_asset_id" | "video_preview" | "video_attach" | "video_thumbnail_id" | "video_cta_text" | "video_accent_color">;
 
 export type Template = VideoFields & { id: string; name: string; subject: string; body: string; created_at: string };
 
