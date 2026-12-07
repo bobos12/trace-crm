@@ -284,7 +284,7 @@ function StepCard({
                   if (t) onChange({
                     ...step, subject: showSubject ? t.subject : step.subject, body: t.body,
                     // a template without a video leaves this email's video alone
-                    ...(t.video_asset_id ? { video_asset_id: t.video_asset_id, video_preview: t.video_preview, video_attach: t.video_attach, video_thumbnail_id: t.video_thumbnail_id, video_cta_text: t.video_cta_text, video_accent_color: t.video_accent_color } : {}),
+                    ...(t.video_asset_id ? { video_asset_id: t.video_asset_id, video_preview: t.video_preview, video_attach: t.video_attach, video_thumbnail_id: t.video_thumbnail_id, video_cta_text: t.video_cta_text, video_accent_color: t.video_accent_color, video_link_url: t.video_link_url } : {}),
                   });
                 }}
               >
@@ -313,7 +313,7 @@ function TestSendDialog({ step, campaignId, onOpenChange }: { step: Step | null;
   const send = useMutation({
     mutationFn: () =>
       api<{ message: string }>("/api/campaigns/test-send", {
-        body: { subject: step!.subject, body: step!.body, campaign_id: campaignId, to_email: to || me.data?.user.email, email_account_id: box || connected[0]?.id, video_asset_id: step!.video_asset_id ?? null, video_preview: !!step!.video_preview, video_attach: !!step!.video_attach, video_thumbnail_id: step!.video_thumbnail_id ?? null, video_cta_text: step!.video_cta_text ?? null, video_accent_color: step!.video_accent_color ?? null },
+        body: { subject: step!.subject, body: step!.body, campaign_id: campaignId, to_email: to || me.data?.user.email, email_account_id: box || connected[0]?.id, video_asset_id: step!.video_asset_id ?? null, video_preview: !!step!.video_preview, video_attach: !!step!.video_attach, video_thumbnail_id: step!.video_thumbnail_id ?? null, video_cta_text: step!.video_cta_text ?? null, video_accent_color: step!.video_accent_color ?? null, video_link_url: step!.video_link_url ?? null },
       }),
     onSuccess: (r) => {
       toast.success(r.message);
@@ -409,10 +409,10 @@ export function SequenceEditor({ campaign, canWrite, addSignal = 0, addOnOpen = 
   // a follow-up replying in the thread goes out as "Re: " + the first email's subject
   const previewSubject = previewStep ? (shownIdx > 0 && previewStep.reply_in_thread ? "Re: " + (steps[0]?.subject ?? "") : previewStep.subject) : "";
   const preview = useQuery({
-    queryKey: ["preview", campaign.id, previewSubject, previewStep?.body, shownIdx, previewStep?.video_asset_id, previewStep?.video_preview, previewStep?.video_attach, previewStep?.video_thumbnail_id, previewStep?.video_cta_text, previewStep?.video_accent_color],
+    queryKey: ["preview", campaign.id, previewSubject, previewStep?.body, shownIdx, previewStep?.video_asset_id, previewStep?.video_preview, previewStep?.video_attach, previewStep?.video_thumbnail_id, previewStep?.video_cta_text, previewStep?.video_accent_color, previewStep?.video_link_url],
     queryFn: () =>
       api<PreviewResult>("/api/campaigns/preview", {
-        body: { subject: previewSubject, body: previewStep.body, campaign_id: campaign.id, video_asset_id: previewStep.video_asset_id ?? null, video_preview: !!previewStep.video_preview, video_attach: !!previewStep.video_attach, video_thumbnail_id: previewStep.video_thumbnail_id ?? null, video_cta_text: previewStep.video_cta_text ?? null, video_accent_color: previewStep.video_accent_color ?? null },
+        body: { subject: previewSubject, body: previewStep.body, campaign_id: campaign.id, video_asset_id: previewStep.video_asset_id ?? null, video_preview: !!previewStep.video_preview, video_attach: !!previewStep.video_attach, video_thumbnail_id: previewStep.video_thumbnail_id ?? null, video_cta_text: previewStep.video_cta_text ?? null, video_accent_color: previewStep.video_accent_color ?? null, video_link_url: previewStep.video_link_url ?? null },
       }),
     enabled: !!previewStep && !!previewStep.body.trim(),
   });
@@ -422,11 +422,12 @@ export function SequenceEditor({ campaign, canWrite, addSignal = 0, addOnOpen = 
       api<Campaign>(`/api/campaigns/${campaign.id}/steps`, {
         method: "PUT",
         body: {
-          steps: steps.map(({ id, delay_days, business_days, subject, body, reply_in_thread, name, status, send_at, video_asset_id, video_preview, video_attach, video_thumbnail_id, video_cta_text, video_accent_color }) => ({
+          steps: steps.map(({ id, delay_days, business_days, subject, body, reply_in_thread, name, status, send_at, video_asset_id, video_preview, video_attach, video_thumbnail_id, video_cta_text, video_accent_color, video_link_url }) => ({
             id, delay_days, business_days, subject, body, reply_in_thread, name: name?.trim() || null, status: status ?? "active", send_at: send_at ?? null,
             video_asset_id: video_asset_id ?? null, video_preview: !!video_preview, video_attach: !!video_attach,
             video_thumbnail_id: video_thumbnail_id ?? null, video_cta_text: video_cta_text ?? null,
             video_accent_color: video_accent_color ?? null,
+            video_link_url: video_link_url ?? null,
           })),
         },
       }),

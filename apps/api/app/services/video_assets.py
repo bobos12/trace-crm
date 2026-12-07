@@ -391,18 +391,24 @@ def _image_src(image: EmailImage, on_screen: bool) -> str:
     return public_image_url(image) or f"cid:{thumbnail_cid(image)}"
 
 
+def email_link(asset: VideoAsset | None, own: str | None) -> str | None:
+    """Where an email's thumbnail goes: the link saved with that email, else (older emails) the video's link."""
+    return own or (asset.link_url if asset else None)
+
+
 def video_link(asset: VideoAsset | None, image: EmailImage | None, cta: str | None, *, accent: str | None = None,
-               on_screen: bool = False) -> VideoLink | None:
+               on_screen: bool = False, url: str | None = None) -> VideoLink | None:
     """The clickable preview. A real email loads the image from its public URL, so it adds nothing to the message and
     isn't listed as an attachment; previews in the app embed the same bytes. Outside a public address the image travels
     inside the email instead."""
-    if asset is None or not asset.link_url:
+    link = email_link(asset, url)
+    if asset is None or not link:
         return None
-    return VideoLink(asset.link_url, _image_src(image, on_screen) if image else None, clean_cta(cta), clean_accent(accent))
+    return VideoLink(link, _image_src(image, on_screen) if image else None, clean_cta(cta), clean_accent(accent))
 
 
-def inline_images(asset: VideoAsset | None, image: EmailImage | None) -> list[InlineImage]:
-    if asset is None or not asset.link_url or image is None or public_image_url(image):
+def inline_images(asset: VideoAsset | None, image: EmailImage | None, url: str | None = None) -> list[InlineImage]:
+    if asset is None or not email_link(asset, url) or image is None or public_image_url(image):
         return []
     return [InlineImage(thumbnail_cid(image), image.content_type, image.data)]
 
@@ -411,13 +417,13 @@ def step_link(step: SequenceStep, *, on_screen: bool = False) -> VideoLink | Non
     if not step.video_preview:
         return None
     return video_link(step.video_asset, chosen_image(step.video_asset, step.video_thumbnail), step.video_cta_text,
-                      accent=step.video_accent_color, on_screen=on_screen)
+                      accent=step.video_accent_color, on_screen=on_screen, url=step.video_link_url)
 
 
 def step_inline_images(step: SequenceStep) -> list[InlineImage]:
     if not step.video_preview:
         return []
-    return inline_images(step.video_asset, chosen_image(step.video_asset, step.video_thumbnail))
+    return inline_images(step.video_asset, chosen_image(step.video_asset, step.video_thumbnail), step.video_link_url)
 
 
 def signature_image(mailbox: EmailAccount, *, on_screen: bool = False) -> SignatureImage | None:
@@ -448,8 +454,8 @@ def step_problem(db: Session, step: SequenceStep, providers: set[str]) -> str | 
     label = f"Step {step.position}"
     if asset is None or asset.status != "ready":
         return f"{label}: its video is not available; choose one again"
-    if step.video_preview and not asset.link_url:
-        return f"{label}: the clickable preview needs a video link. Add one to “{asset.filename}”"
+    if step.video_preview and not email_link(asset, step.video_link_url):
+        return f"{label}: the clickable preview needs a video link. Add one in the email’s video section"
     if step.video_attach:
         for provider in sorted(providers):
             if problem := size_problem(db, asset, provider):

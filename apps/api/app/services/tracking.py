@@ -41,6 +41,7 @@ from app.models import (
     Notification,
     ScheduledMessage,
     SentMessage,
+    SequenceStep,
     SiteEvent,
     TrackedLink,
     TrackingEvent,
@@ -326,8 +327,12 @@ def _log_click(db: Session, link: TrackedLink, event: TrackingEvent) -> None:
 
 
 def _is_video_link(db: Session, url: str | None) -> bool:
-    """The email's video preview (thumbnail and the bar under it) links to a video asset's page."""
-    return bool(url) and db.scalar(select(VideoAsset.id).where(VideoAsset.link_url == url).limit(1)) is not None
+    """The email's video preview (thumbnail and the bar under it): a link saved with an email's video, or a video's
+    own link (emails from before links were saved per email)."""
+    if not url:
+        return False
+    return (db.scalar(select(SequenceStep.id).where(SequenceStep.video_link_url == url).limit(1)) is not None
+            or db.scalar(select(VideoAsset.id).where(VideoAsset.link_url == url).limit(1)) is not None)
 
 
 def _notify_demo_click(db: Session, contact_id, target: str, campaign: str | None, at: datetime) -> None:

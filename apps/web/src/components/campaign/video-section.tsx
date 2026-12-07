@@ -374,7 +374,6 @@ function ThumbnailSection<T extends VideoFields>({ step, asset, index, readOnly,
 export function VideoSection<T extends VideoFields>({ step, index, readOnly, campaignId, onChange }: {
   step: T; index: number; readOnly: boolean; campaignId?: string; onChange: (s: T) => void;
 }) {
-  const qc = useQueryClient();
   const [libraryOpen, setLibraryOpen] = React.useState(false);
   const q = useQuery({
     queryKey: ["video-assets", campaignId],
@@ -382,24 +381,15 @@ export function VideoSection<T extends VideoFields>({ step, index, readOnly, cam
     enabled: !!step.video_asset_id,
   });
   const asset = q.data?.items.find((a) => a.id === step.video_asset_id);
-  const [link, setLink] = React.useState<string | null>(null);
-  const linkValue = link ?? asset?.link_url ?? "";
-  const refresh = () => qc.invalidateQueries({ queryKey: ["video-assets"] }).then(() => qc.invalidateQueries({ queryKey: ["preview"] }));
-  const saveLink = useMutation({
-    mutationFn: () => api<VideoAsset>(`/api/video-assets/${asset!.id}`, { method: "PATCH", body: { link_url: linkValue.trim() || null } }),
-    onSuccess: () => {
-      setLink(null);
-      refresh();
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
+  // this email's own link; older emails without one still show (and send) the video's link
+  const linkValue = step.video_link_url ?? asset?.link_url ?? "";
 
   const library = (
     <LibraryDialog
       open={libraryOpen}
       campaignId={campaignId}
       onOpenChange={setLibraryOpen}
-      onChoose={(a) => onChange({ ...step, video_asset_id: a.id, video_attach: step.video_attach || !step.video_preview })}
+      onChoose={(a) => onChange({ ...step, video_asset_id: a.id, video_link_url: a.link_url ?? null, video_attach: step.video_attach || !step.video_preview })}
     />
   );
   if (!step.video_asset_id) {
@@ -426,7 +416,7 @@ export function VideoSection<T extends VideoFields>({ step, index, readOnly, cam
             <Button type="button" variant="ghost" size="sm" onClick={() => setLibraryOpen(true)}>
               Change
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ ...step, video_asset_id: null, video_preview: false, video_attach: false, video_thumbnail_id: null })}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ ...step, video_asset_id: null, video_preview: false, video_attach: false, video_thumbnail_id: null, video_link_url: null })}>
               Remove
             </Button>
           </span>
@@ -447,9 +437,9 @@ export function VideoSection<T extends VideoFields>({ step, index, readOnly, cam
       <p className="text-xs text-muted-foreground">Tick both to include both. With neither ticked, saving removes the video from this email.</p>
       {step.video_preview && asset && (
         <div className="grid gap-2">
-          <Field label="Video link" htmlFor={`video-link-${index}`} hint="What clicking the thumbnail opens. It must be a page where the video plays, such as an unlisted YouTube, Vimeo or Loom page: the attached file is private, so it can't be the link. Shared by every email using this video.">
+          <Field label="Video link" htmlFor={`video-link-${index}`} hint="What clicking the thumbnail opens, such as your demo page. Saved with this email only: other emails using the same video keep their own link. It must be a page where the video plays, not the attached file.">
             <Input id={`video-link-${index}`} type="url" disabled={readOnly} value={linkValue} placeholder="https://…"
-              onChange={(e) => setLink(e.target.value)} onBlur={() => link !== null && saveLink.mutate()} />
+              onChange={(e) => onChange({ ...step, video_link_url: e.target.value || null })} />
           </Field>
           <ThumbnailSection step={step} asset={asset} index={index} readOnly={readOnly} onChange={onChange} />
           <p className="text-xs text-muted-foreground">

@@ -610,7 +610,14 @@ def _chosen_link(db: Session, body: PreviewIn, asset: VideoAsset | None, *, on_s
         raise HTTPException(422, "That thumbnail no longer exists; upload it again")
     image = video_assets.chosen_image(asset, custom)
     return video_assets.video_link(asset, image, body.video_cta_text, accent=body.video_accent_color,
-                                   on_screen=on_screen), image
+                                   on_screen=on_screen, url=_own_link(body)), image
+
+
+def _own_link(body: PreviewIn) -> str | None:
+    try:
+        return video_assets.clean_link(body.video_link_url)
+    except video_assets.VideoError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 def _preview_vars(db: Session, body: PreviewIn) -> tuple[dict, Campaign | None, str]:
@@ -654,7 +661,8 @@ def preview(body: PreviewIn, _: User = Depends(reader), db: Session = Depends(ge
             "variables_used": sorted(variables_in(body.subject) | variables_in(body.body)),
             "attachment": video_assets.attachment_info(asset) if attaching else None,
             "attachment_warnings": video_assets.warnings(db, asset, campaign.mailboxes if campaign else []) if attaching else [],
-            "preview_link_missing": bool(asset is not None and body.video_preview and not asset.link_url)}
+            "preview_link_missing": bool(asset is not None and body.video_preview
+                                         and not video_assets.email_link(asset, _own_link(body)))}
 
 
 @router.post("/test-send", response_model=Message)
@@ -677,8 +685,8 @@ def test_send(body: TestSendIn, request: Request, user: User = Depends(writer), 
     rid = str(me) if me else TEST_RECIPIENT
     vars_["recipient_id"] = rid
     asset = _chosen_video(db, body)
-    if asset is not None and body.video_preview and not asset.link_url:
-        raise HTTPException(422, f"The clickable preview needs a video link. Add one to “{asset.filename}”")
+    if asset is not None and body.video_preview and not video_assets.email_link(asset, _own_link(body)):
+        raise HTTPException(422, "The clickable preview needs a video link. Add one in the email’s video section")
     if asset is not None and body.video_attach and (problem := video_assets.size_problem(db, asset, mailbox.provider)):
         raise HTTPException(409, problem)
     link, image = _chosen_link(db, body, asset, on_screen=False)
@@ -695,7 +703,7 @@ def test_send(body: TestSendIn, request: Request, user: User = Depends(writer), 
     out = OutgoingMessage(from_email=mailbox.email, from_name=mailbox.display_name, to_email=to,
                           subject=f"[TEST] {r.subject}", text=r.text, html=r.html, rfc_message_id=rfc_id)
     if link is not None:
-        out.inline_images = video_assets.inline_images(asset, image)
+        out.inline_images = video_assets.inline_images(asset, image, _own_link(body))
     if uses_signature(body.body):
         out.inline_images = out.inline_images + video_assets.signature_inline_images(mailbox)
     if asset is not None and body.video_attach:
@@ -727,18 +735,21 @@ def test_send(body: TestSendIn, request: Request, user: User = Depends(writer), 
 
 def _apply_template(db: Session, t: EmailTemplate, body: TemplateIn) -> None:
     has_video = body.video_preview or body.video_attach
+    own = None
     if has_video:
         asset = db.get(VideoAsset, body.video_asset_id) if body.video_asset_id else None
         if asset is None or asset.status != "ready":
             raise HTTPException(422, "Choose an uploaded video, or untick the video options")
         if body.video_thumbnail_id and db.get(EmailImage, body.video_thumbnail_id) is None:
             raise HTTPException(422, "That thumbnail no longer exists; upload it again")
+        own = _own_link(body) or asset.link_url
     t.name, t.subject, t.body = body.name.strip(), body.subject, body.body
     t.video_preview, t.video_attach = body.video_preview, body.video_attach
     t.video_asset_id = body.video_asset_id if has_video else None
     t.video_thumbnail_id = body.video_thumbnail_id if has_video else None
     t.video_cta_text = " ".join((body.video_cta_text or "").split())[:80] or None
     t.video_accent_color = (body.video_accent_color or "").lower() or None
+    t.video_link_url = own if has_video else None
 
 
 @templates_router.get("", response_model=list[TemplateOut])

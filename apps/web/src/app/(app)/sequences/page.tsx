@@ -23,8 +23,8 @@ type Draft = VideoFields & { id?: string; name: string; subject: string; body: s
 
 /** The same check as a campaign email: what this template looks like with a sample prospect. */
 function TemplatePreview({ draft }: { draft: Draft }) {
-  const { subject, body, video_asset_id, video_preview, video_attach, video_thumbnail_id, video_cta_text, video_accent_color } = draft;
-  const fields = { subject, body, video_asset_id: video_asset_id ?? null, video_preview: !!video_preview, video_attach: !!video_attach, video_thumbnail_id: video_thumbnail_id ?? null, video_cta_text: video_cta_text ?? null, video_accent_color: video_accent_color ?? null };
+  const { subject, body, video_asset_id, video_preview, video_attach, video_thumbnail_id, video_cta_text, video_accent_color, video_link_url } = draft;
+  const fields = { subject, body, video_asset_id: video_asset_id ?? null, video_preview: !!video_preview, video_attach: !!video_attach, video_thumbnail_id: video_thumbnail_id ?? null, video_cta_text: video_cta_text ?? null, video_accent_color: video_accent_color ?? null, video_link_url: video_link_url ?? null };
   const preview = useQuery({
     queryKey: ["template-preview", fields],
     queryFn: () => api<PreviewResult>("/api/campaigns/preview", { body: fields }),

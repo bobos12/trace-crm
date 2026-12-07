@@ -500,6 +500,11 @@ def replace_steps(db: Session, campaign: Campaign, steps: list[dict]) -> None:
                 raise CampaignError(f"Step {i}: choose an uploaded video, or untick the video options")
             if data.get("video_thumbnail_id") and db.get(EmailImage, data["video_thumbnail_id"]) is None:
                 raise CampaignError(f"Step {i}: that thumbnail no longer exists; upload it again")
+            try:
+                # saved with the step: the video's own link is only the starting point for a new email
+                data["video_link_url"] = video_assets.clean_link(data.get("video_link_url")) or asset.link_url
+            except video_assets.VideoError as exc:
+                raise CampaignError(f"Step {i}: {exc}") from exc
     # move existing positions out of the way to satisfy the unique (campaign, position) constraint
     for s in existing.values():
         s.position = -s.position - 1000
@@ -529,6 +534,7 @@ def replace_steps(db: Session, campaign: Campaign, steps: list[dict]) -> None:
         step.video_thumbnail_id = data.get("video_thumbnail_id") if has_video else None
         step.video_cta_text = " ".join((data.get("video_cta_text") or "").split())[:80] or None
         step.video_accent_color = (data.get("video_accent_color") or "").lower() or None
+        step.video_link_url = data.get("video_link_url") if has_video else None
         new_list.append(step)
     for sid, s in existing.items():
         if sid not in keep_ids:
@@ -604,7 +610,8 @@ def duplicate(db: Session, campaign: Campaign, user: User | None) -> Campaign:
                             reply_in_thread=s.reply_in_thread, name=s.name, status=s.status,
                             video_asset_id=s.video_asset_id, video_preview=s.video_preview,
                             video_attach=s.video_attach, video_thumbnail_id=s.video_thumbnail_id,
-                            video_cta_text=s.video_cta_text, video_accent_color=s.video_accent_color))
+                            video_cta_text=s.video_cta_text, video_accent_color=s.video_accent_color,
+                            video_link_url=s.video_link_url))
     db.flush()
     return copy
 

@@ -101,6 +101,7 @@ class StepIn(BaseModel):
     video_thumbnail_id: uuid.UUID | None = None  # custom thumbnail; otherwise the one generated from the video
     video_cta_text: str | None = Field(default=None, max_length=80)  # the bar under the thumbnail
     video_accent_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")  # the line under the thumbnail and the arrow
+    video_link_url: str | None = Field(default=None, max_length=2000)  # this email's own link; empty: the video's
 
 
 class StepOut(ORMModel):
@@ -120,6 +121,7 @@ class StepOut(ORMModel):
     video_thumbnail_id: uuid.UUID | None = None
     video_cta_text: str | None = None
     video_accent_color: str | None = None
+    video_link_url: str | None = None
 
 
 class CampaignIn(BaseModel):
@@ -188,6 +190,7 @@ class TemplateIn(BaseModel):
     video_thumbnail_id: uuid.UUID | None = None
     video_cta_text: str | None = Field(default=None, max_length=80)
     video_accent_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    video_link_url: str | None = Field(default=None, max_length=2000)  # this email's own link; empty: the video's
 
 
 class TemplateOut(ORMModel):
@@ -201,6 +204,7 @@ class TemplateOut(ORMModel):
     video_thumbnail_id: uuid.UUID | None
     video_cta_text: str | None
     video_accent_color: str | None = None
+    video_link_url: str | None = None
     created_at: datetime
 
 
@@ -215,6 +219,7 @@ class PreviewIn(BaseModel):
     video_thumbnail_id: uuid.UUID | None = None
     video_cta_text: str | None = Field(default=None, max_length=80)
     video_accent_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    video_link_url: str | None = Field(default=None, max_length=2000)  # this email's own link; empty: the video's
 
 
 class TestSendIn(PreviewIn):

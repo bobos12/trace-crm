@@ -175,3 +175,56 @@ def test_a_line_colour_that_is_not_a_hex_colour_is_refused(client):
     aid = video_with_link(client)
     r = client.post("/api/templates", json=template(aid, video_accent_color='red"><script>'))
     assert r.status_code == 422
+
+
+# --- the video link, saved per email ------------------------------------------------------------------------------------
+
+FOLLOW_LINK = "https://trace-studio.tech/demo/travis?rid={{recipient_id}}"
+
+
+def _links_sent(db, outbox) -> str:  # noqa: F811
+    """Everything a sent email can point at: its HTML (untracked links) and its tracked links' destinations."""
+    from app.models.tracking import TrackedLink
+
+    html = " ".join(m.get_body(("html",)).get_content() for m in sent_files(outbox))
+    return html + " " + " ".join(d or "" for d in db.scalars(select(TrackedLink.destination_url)))
+
+
+def test_each_step_keeps_its_own_video_link(client, db, outbox, compliance):  # noqa: F811
+    aid = video_with_link(client)
+    mid = setup_mailbox(client, db)
+    cid = setup_campaign(client, mid, make_contacts(client, "a@acme.com"), start=False, steps=[
+        {"subject": "Hi", "body": "Hi", "video_asset_id": aid, "video_preview": True},
+        {"delay_days": 0, "subject": "", "body": "Again", "video_asset_id": aid, "video_preview": True,
+         "video_link_url": FOLLOW_LINK}])
+    first, follow = client.get(f"/api/campaigns/{cid}").json()["steps"]
+    assert first["video_link_url"] == LINK  # copied from the video when the email was saved
+    assert follow["video_link_url"] == FOLLOW_LINK
+
+    # changing the video's own link afterwards changes neither email
+    assert client.patch(f"/api/video-assets/{aid}", json={"link_url": "https://elsewhere.example/x"}).status_code == 200
+    assert client.post(f"/api/campaigns/{cid}/start").status_code == 200
+    assert sending.send_due() == {"sent": 1}
+    sent = _links_sent(db, outbox)
+    assert LINK.split("?")[0] in sent and "elsewhere.example" not in sent and "/demo/travis" not in sent
+
+
+def test_a_template_and_the_preview_use_the_emails_own_link(client):
+    aid = video_with_link(client)
+    t = client.post("/api/templates", json=template(aid, video_link_url=FOLLOW_LINK)).json()
+    assert t["video_link_url"] == FOLLOW_LINK
+    plain = client.post("/api/templates", json=template(aid)).json()
+    assert plain["video_link_url"] == LINK
+    html = client.post("/api/campaigns/preview", json={"subject": "S", "body": "B", "video_asset_id": aid,
+                                                       "video_preview": True, "video_link_url": FOLLOW_LINK}).json()["html"]
+    assert "/demo/travis" in html
+    r = client.post("/api/templates", json=template(aid, video_link_url="javascript:alert(1)"))
+    assert r.status_code == 422
+
+
+def test_a_bad_step_link_is_refused(client, db):
+    aid = video_with_link(client)
+    cid = client.post("/api/campaigns", json={"name": "C"}).json()["id"]
+    r = client.put(f"/api/campaigns/{cid}/steps", json={"steps": [
+        {"subject": "Hi", "body": "Hi", "video_asset_id": aid, "video_preview": True, "video_link_url": "not a link"}]})
+    assert r.status_code in (409, 422) and "http" in r.text

@@ -182,6 +182,8 @@ class SequenceStep(UUIDPk, Timestamps, Base):
     )
     video_cta_text: Mapped[str | None] = mapped_column(String(80))
     video_accent_color: Mapped[str | None] = mapped_column(String(7))  # #rrggbb; none means the default orange
+    # where clicking the thumbnail goes, saved with this email: changing the video's own link later doesn't change it
+    video_link_url: Mapped[str | None] = mapped_column(Text)
 
     campaign: Mapped[Campaign] = relationship(back_populates="steps")
     video_asset: Mapped["VideoAsset | None"] = relationship()
@@ -251,6 +253,8 @@ class EmailTemplate(UUIDPk, Timestamps, Base):
     video_thumbnail_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("email_images.id", ondelete="SET NULL"))
     video_cta_text: Mapped[str | None] = mapped_column(String(80))
     video_accent_color: Mapped[str | None] = mapped_column(String(7))  # #rrggbb; none means the default orange
+    # where clicking the thumbnail goes, saved with this email: changing the video's own link later doesn't change it
+    video_link_url: Mapped[str | None] = mapped_column(Text)
 
 
 class CampaignContact(UUIDPk, Timestamps, Base):
