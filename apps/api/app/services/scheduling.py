@@ -91,6 +91,22 @@ def add_delay(start: datetime, days: int, *, business_days: bool, tz_name: str |
     return local.astimezone(UTC)
 
 
+def business_days_ago(at: datetime, days: int, tz_name: str | None) -> datetime:
+    """The moment ``days`` business days (Monday to Friday, in ``tz_name``) before ``at``: the inverse of
+    ``add_delay(..., business_days=True)`` with weekdays, so "sent since then" means "less than ``days`` business days
+    ago"."""
+    if days <= 0:
+        return at
+    tz = _tz(tz_name)
+    local = at.astimezone(tz)
+    remaining = days
+    while remaining > 0:
+        local = local - timedelta(days=1)
+        if local.weekday() < 5:
+            remaining -= 1
+    return local.astimezone(UTC)
+
+
 def start_of_local_day(at: datetime, tz_name: str | None) -> datetime:
     tz = _tz(tz_name)
     local = at.astimezone(tz)

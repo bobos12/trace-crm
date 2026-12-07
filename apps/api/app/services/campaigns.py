@@ -2,7 +2,7 @@
 
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -290,6 +290,7 @@ def enroll_contacts(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID
     suppressed = set(db.scalars(select(SuppressionEntry.email).where(SuppressionEntry.email.in_([c.email for c in contacts]))))
     missing = missing_by_contact(db, campaign, [c for c in contacts if c.id not in existing])
     now = utcnow()
+    added: list[uuid.UUID] = []
     for c in contacts:
         if c.id in existing:
             result["skipped_existing"] += 1
@@ -314,6 +315,7 @@ def enroll_contacts(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID
             log_activity(db, c.id, "campaign", f"Added back to campaign “{campaign.name}”", user,
                          campaign_id=str(campaign.id))
             result["enrolled"] += 1
+            added.append(c.id)
         else:
             db.add(CampaignContact(
                 campaign_id=campaign.id, contact_id=c.id, status="active",
@@ -321,8 +323,41 @@ def enroll_contacts(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID
             ))
             log_activity(db, c.id, "campaign", f"Added to campaign “{campaign.name}”", user, campaign_id=str(campaign.id))
             result["enrolled"] += 1
+            added.append(c.id)
     db.flush()
+    if campaign.take_over_prospects and added:
+        result["moved_from_other_campaigns"] = take_over(db, campaign, added, user)
     return result
+
+
+MOVED = "moved_to_campaign"
+
+
+def take_over(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID], user: User | None) -> int:
+    """Stop these prospects in every other campaign, so the only emails they get from now on are this campaign's
+    (an engaged-prospects follow-up replaces the generic one). Their history there stays; prospects who are
+    finished there (replied, completed, stopped) are left as they are. Returns how many enrollments were stopped."""
+    if not contact_ids:
+        return 0
+    rows = db.execute(
+        select(CampaignContact, Campaign.name).join(Campaign, Campaign.id == CampaignContact.campaign_id)
+        .where(CampaignContact.contact_id.in_(contact_ids), CampaignContact.campaign_id != campaign.id,
+               CampaignContact.status.in_(LIVE))
+        .order_by(CampaignContact.id).with_for_update(of=CampaignContact)).all()
+    for cc, name in rows:
+        cc.status, cc.stop_reason, cc.next_send_at = "stopped", MOVED, None
+        log_activity(db, cc.contact_id, "campaign", f"Moved to campaign “{campaign.name}”: no more emails from “{name}”",
+                     user, campaign_id=str(cc.campaign_id))
+    _cancel_queued(db, [cc.id for cc, _ in rows], f"moved to campaign “{campaign.name}”"[:200])
+    db.flush()
+    return len(rows)
+
+
+def take_over_current(db: Session, campaign: Campaign, user: User | None) -> int:
+    """Turning take-over on: the prospects already waiting in this campaign leave their other campaigns too."""
+    ids = list(db.scalars(select(CampaignContact.contact_id).where(
+        CampaignContact.campaign_id == campaign.id, CampaignContact.status.in_(LIVE))))
+    return take_over(db, campaign, ids, user)
 
 
 def readd_filled_in(db: Session, contact_ids: list[uuid.UUID], user: User | None) -> dict:
@@ -556,6 +591,7 @@ def duplicate(db: Session, campaign: Campaign, user: User | None) -> Campaign:
         require_approved_personalization=campaign.require_approved_personalization,
         stop_on_auto_reply=campaign.stop_on_auto_reply,
         cross_campaign_cooldown_days=campaign.cross_campaign_cooldown_days,
+        take_over_prospects=campaign.take_over_prospects,
         campaign_type=campaign.campaign_type, target_location=campaign.target_location, industry=campaign.industry,
         created_by=user.id if user else None,
     )
@@ -797,9 +833,10 @@ def recipient_summary(db: Session, campaign: Campaign) -> dict:
                 out["eligible"] += 1
                 eligible_ids.append(r.Contact.id)
     # Eligible people another campaign gets to first: still sent, but they wait out the cooldown. With the cooldown
-    # off, "recently" means the last 14 days, so the dialog can say what turning it off would allow.
+    # off, "recently" means the last 3 business days, so the dialog can say what turning it off would allow.
     days = campaign.cross_campaign_cooldown_days or cooldown.DEFAULT_DAYS
-    recent = cooldown.recent_other_sends(db, campaign.id, eligible_ids, utcnow() - timedelta(days=days))
+    recent = cooldown.recent_other_sends(db, campaign.id, eligible_ids,
+                                         cooldown.since(utcnow(), days, cooldown.tz_of(campaign)))
     out["recently_contacted"] = len(recent)
     others = cooldown.other_running_campaigns(db, campaign.id, eligible_ids)
     out["in_other_campaigns"] = len(set(others) - set(recent))

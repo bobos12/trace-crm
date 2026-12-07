@@ -7,6 +7,7 @@ from sqlalchemy import func, select, update
 from app.models import CampaignContact, Contact, ScheduledMessage, SentMessage
 from app.models.base import utcnow
 from app.services import sending
+from app.services.scheduling import add_delay, business_days_ago
 from tests.test_sending import make_contacts, outbox, setup_campaign, setup_mailbox  # noqa: F401 (fixture)
 
 ONE_STEP = [{"subject": "Hi {{first_name}}", "body": "Hi {{first_name}}, are you taking new clients?"}]
@@ -30,12 +31,14 @@ def test_second_campaign_waits_out_the_cooldown(client, db, outbox, compliance):
                                                        ScheduledMessage.status == "queued"))
     assert waiting.last_error.startswith("cooldown: emailed by “List one” on ")
     first = db.scalar(select(SentMessage.sent_at).where(SentMessage.to_email == "shared@acmebail.com"))
-    assert waiting.due_at == first + timedelta(days=14)
+    # three business days later (the campaign's time zone, here UTC): a Friday email waits until Wednesday
+    assert waiting.due_at == add_delay(first, 3, business_days=True, tz_name="UTC", sending_days={0, 1, 2, 3, 4})
+    assert 3 <= (waiting.due_at - first).days <= 5
     cc = db.get(CampaignContact, waiting.campaign_contact_id)
     assert cc.status == "active" and cc.next_send_at == waiting.due_at  # delayed, not dropped
 
     # once the cooldown has passed, the email goes out
-    db.execute(update(SentMessage).values(sent_at=SentMessage.sent_at - timedelta(days=15)))
+    db.execute(update(SentMessage).values(sent_at=SentMessage.sent_at - timedelta(days=6)))
     db.execute(update(ScheduledMessage).where(ScheduledMessage.id == waiting.id).values(due_at=utcnow()))
     db.commit()
     assert sending.send_due() == {"sent": 1}
@@ -87,7 +90,7 @@ def test_send_dialog_and_enroll_preview_show_the_overlap(client, db, outbox, com
     cid = setup_campaign(client, mid, [emailed, running, fresh], steps=ONE_STEP, name="List two", start=False)
     s = client.get(f"/api/campaigns/{cid}/recipients-summary").json()
     assert s["eligible"] == 3 and s["recently_contacted"] == 1 and s["in_other_campaigns"] == 1
-    assert s["cooldown_days"] == 14
+    assert s["cooldown_days"] == 3
 
     draft = client.post("/api/campaigns", json={"name": "Draft", "mailbox_ids": [mid]}).json()["id"]
     client.put(f"/api/campaigns/{draft}/steps", json={"steps": ONE_STEP})
@@ -100,12 +103,12 @@ def test_send_dialog_and_enroll_preview_show_the_overlap(client, db, outbox, com
     assert notes["new@acmebail.com"] is None
     assert notes["emailed@acmebail.com"]["kind"] == "recently_contacted"
     assert notes["emailed@acmebail.com"]["message"].startswith("Emailed by “List one” on ")
-    assert notes["running@acmebail.com"]["message"] == "Also in “Later list”: emails stay 14 days apart"
+    assert notes["running@acmebail.com"]["message"] == "Also in “Later list”: emails stay 3 business days apart"
 
 
 def test_cooldown_setting_round_trips_and_copies(client, db):
     cid = client.post("/api/campaigns", json={"name": "C"}).json()["id"]
-    assert client.get(f"/api/campaigns/{cid}").json()["cross_campaign_cooldown_days"] == 14
+    assert client.get(f"/api/campaigns/{cid}").json()["cross_campaign_cooldown_days"] == 3
     assert client.patch(f"/api/campaigns/{cid}", json={"cross_campaign_cooldown_days": 30}).status_code == 200
     assert client.patch(f"/api/campaigns/{cid}", json={"cross_campaign_cooldown_days": -1}).status_code == 422
     copy = client.post(f"/api/campaigns/{cid}/duplicate").json()
@@ -131,3 +134,16 @@ def test_prospect_outreach_history(client, db, outbox, compliance):  # noqa: F81
     db.execute(update(Contact).values(deleted_at=utcnow()))
     db.commit()
     assert client.get(f"/api/contacts/{lead}/outreach").status_code == 404
+
+
+def test_business_days_skip_the_weekend():
+    from datetime import UTC, datetime
+
+    fri = datetime(2026, 12, 4, 15, 0, tzinfo=UTC)  # a Friday
+    wed = datetime(2026, 12, 9, 15, 0, tzinfo=UTC)
+    assert add_delay(fri, 3, business_days=True, tz_name="UTC", sending_days={0, 1, 2, 3, 4}) == wed
+    assert business_days_ago(wed, 3, "UTC") == fri
+    # counted in the campaign's time zone: 11 PM Friday in Los Angeles is already Saturday in UTC
+    la_fri = datetime(2026, 12, 5, 7, 0, tzinfo=UTC)
+    assert add_delay(la_fri, 3, business_days=True, tz_name="America/Los_Angeles",
+                     sending_days={0, 1, 2, 3, 4}) == datetime(2026, 12, 10, 7, 0, tzinfo=UTC)

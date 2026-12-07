@@ -126,9 +126,11 @@ class Campaign(UUIDPk, Timestamps, SoftDelete, Base):
     variable_fallbacks: Mapped[dict] = mapped_column(JSONB, default=dict)
     require_approved_personalization: Mapped[bool] = mapped_column(Boolean, default=False)
     stop_on_auto_reply: Mapped[bool] = mapped_column(Boolean, default=False)
-    # an email from this campaign waits until this many days have passed since another campaign emailed the
+    # an email from this campaign waits until this many business days have passed since another campaign emailed the
     # prospect (0 = off), so overlapping lists never send one person two cold emails on the same day
-    cross_campaign_cooldown_days: Mapped[int] = mapped_column(Integer, default=14, server_default="14")
+    cross_campaign_cooldown_days: Mapped[int] = mapped_column(Integer, default=3, server_default="3")  # business days
+    # prospects added here leave their other campaigns (e.g. an engaged-prospects follow-up replacing the generic one)
+    take_over_prospects: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

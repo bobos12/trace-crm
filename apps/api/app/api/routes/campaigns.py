@@ -122,8 +122,8 @@ def _campaign_error(exc: svc.CampaignError) -> HTTPException:
 
 def _apply(db: Session, c: Campaign, data: dict) -> None:
     for f in ("name", "description", "daily_limit", "missing_variable_policy", "variable_fallbacks",
-              "require_approved_personalization", "stop_on_auto_reply", "cross_campaign_cooldown_days", "start_at",
-              "campaign_type", "target_location", "industry"):
+              "require_approved_personalization", "stop_on_auto_reply", "cross_campaign_cooldown_days",
+              "take_over_prospects", "start_at", "campaign_type", "target_location", "industry"):
         if f in data:
             setattr(c, f, data[f].strip() or None if isinstance(data[f], str) and f != "name" else data[f])
     if "audience_filter" in data and data["audience_filter"] is not None:
@@ -202,7 +202,10 @@ def update_campaign(campaign_id: uuid.UUID, body: CampaignIn, request: Request, 
     # a finished campaign can still be renamed or re-described; nothing that affects sending can change
     if c.status in ("completed", "stopped") and not set(data) <= {"name", "description"}:
         raise HTTPException(409, "Finished campaigns cannot be edited; duplicate it instead")
+    took_over = c.take_over_prospects
     _apply(db, c, data)
+    if c.take_over_prospects and not took_over:
+        svc.take_over_current(db, c, user)
     if data.get("schedule"):
         svc.release_window_waits(db, campaign_id=c.id)
     audit(db, user, "campaign.updated", "campaign", c.id, request, fields=sorted(data))

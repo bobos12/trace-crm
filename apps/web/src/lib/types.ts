@@ -227,7 +227,10 @@ export type Campaign = {
   require_approved_personalization: boolean;
   stop_on_auto_reply: boolean;
   /** this campaign's emails wait this many days after another campaign emailed the prospect (0 = off) */
+  /** business days (Monday to Friday) */
   cross_campaign_cooldown_days: number;
+  /** prospects added to this campaign stop receiving their other campaigns' emails */
+  take_over_prospects: boolean;
   start_at: string | null;
   started_at: string | null;
   completed_at: string | null;
@@ -260,7 +263,18 @@ export type AudienceFilter = {
   campaign_id?: string;
   not_in_campaign_id?: string;
   participation?: "never" | "previous";
+  engagement?: Engagement;
   custom?: Record<string, string>;
+};
+
+/** Engaged with our emails (a real click, demo or website visit, or watched video; opens don't count). Prospects who
+ * replied, finished an application or asked for a call back are never in these: they need a person. */
+export type Engagement = "clicked_not_watched" | "watched" | "engaged";
+
+export const ENGAGEMENT_LABELS: Record<Engagement, string> = {
+  clicked_not_watched: "Clicked but didn’t watch the video",
+  watched: "Watched the video",
+  engaged: "Clicked or watched (any engagement)",
 };
 
 export type ImportList = {
@@ -293,7 +307,7 @@ export type RecipientSummary = {
   missing_variables: Record<string, number>;
   eligible: number;
   cooldown_days: number;
-  /** eligible, but another campaign emailed them within the cooldown (the last 14 days when it is off): they wait */
+  /** eligible, but another campaign emailed them within the cooldown (the last 3 business days when it is off): they wait */
   recently_contacted: number;
   /** eligible, and still waiting in another running campaign (not counted in recently_contacted) */
   in_other_campaigns: number;
@@ -511,7 +525,14 @@ export type CampaignMessage = {
   last_error: string | null;
 };
 
-export type EnrollResult = { enrolled: number; skipped_existing: number; skipped_suppressed: number; skipped_invalid: number };
+export type EnrollResult = {
+  enrolled: number;
+  skipped_existing: number;
+  skipped_suppressed: number;
+  skipped_invalid: number;
+  /** campaigns that take prospects over: how many other-campaign enrollments were stopped */
+  moved_from_other_campaigns?: number;
+};
 
 export type PreviewResult = {
   ok: boolean;

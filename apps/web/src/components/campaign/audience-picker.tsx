@@ -14,7 +14,7 @@ import { Field, NativeSelect } from "@/components/common";
 import { ImportFlow } from "@/components/import-flow";
 import { api, errorMessage } from "@/lib/api";
 import { humanize, num } from "@/lib/format";
-import { LEAD_STATUSES, type AudienceFilter, type Campaign, type EnrollResult, type ImportList, type Tag } from "@/lib/types";
+import { ENGAGEMENT_LABELS, LEAD_STATUSES, type AudienceFilter, type Engagement, type Campaign, type EnrollResult, type ImportList, type Tag } from "@/lib/types";
 
 export type AudienceTab = "list" | "filters" | "upload";
 
@@ -104,6 +104,17 @@ export function SmartFilterFields({ value, onChange }: { value: AudienceFilter; 
             <option value="previous">Was in a campaign before</option>
           </NativeSelect>
         </Field>
+        <Field label="Engagement" htmlFor="sf-engaged" hint="Real clicks only; replied and applied prospects are left out">
+          <NativeSelect id="sf-engaged" className="w-full" value={value.engagement ?? ""}
+            onChange={(e) => set({ engagement: (e.target.value || undefined) as Engagement | undefined })}>
+            <option value="">Any</option>
+            {(Object.keys(ENGAGEMENT_LABELS) as Engagement[]).map((k) => (
+              <option key={k} value={k}>
+                {ENGAGEMENT_LABELS[k]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
         <Field label="Prospect status" htmlFor="sf-status">
           <NativeSelect id="sf-status" className="w-full" value={value.lead_status ?? ""} onChange={(e) => set({ lead_status: e.target.value })}>
             <option value="">Any</option>
@@ -152,6 +163,9 @@ export function AudiencePicker({ campaign, initialTab = "list", onDone }: { camp
   const list = lists.data?.find((l) => l.id === (listId || lists.data?.[0]?.id));
   const [filter, setFilter] = React.useState<AudienceFilter>(campaign.audience_filter ?? {});
   const [mode, setMode] = React.useState<Campaign["audience_mode"]>(campaign.audience_mode ?? "fixed");
+  // an engaged-prospects campaign replaces their generic follow-up: on by default once an engagement filter is chosen
+  const [takeOver, setTakeOver] = React.useState<boolean | null>(null);
+  const moveIn = takeOver ?? (campaign.take_over_prospects || !!filter.engagement);
   const f = cleanFilter(filter);
   const count = useAudienceCount({ ...f, not_in_campaign_id: campaign.id }, tab === "filters");
   const hasFilter = Object.keys(f).length > 0;
@@ -171,12 +185,16 @@ export function AudiencePicker({ campaign, initialTab = "list", onDone }: { camp
   const addFilter = useMutation({
     mutationFn: async () => {
       // dynamic: remember the filters so prospects added later that match join automatically
-      await api(`/api/campaigns/${campaign.id}`, { method: "PATCH", body: { audience_filter: mode === "dynamic" ? f : campaign.audience_filter, audience_mode: mode } });
+      await api(`/api/campaigns/${campaign.id}`, {
+        method: "PATCH",
+        body: { audience_filter: mode === "dynamic" ? f : campaign.audience_filter, audience_mode: mode, take_over_prospects: moveIn },
+      });
       return api<EnrollResult>(`/api/campaigns/${campaign.id}/contacts`, { body: { filter: f } });
     },
     onSuccess: (r) => {
+      const moved = r.moved_from_other_campaigns ? ` Stopped ${num(r.moved_from_other_campaigns)} of their other campaign enrollments.` : "";
       toast.success(`${num(r.enrolled)} matching prospect${r.enrolled === 1 ? "" : "s"} added`, {
-        description: mode === "dynamic" ? "New prospects matching these filters will be added automatically while the campaign runs." : summarize(r),
+        description: (mode === "dynamic" ? "New prospects matching these filters will be added automatically while the campaign runs." : summarize(r) ?? "") + moved,
       });
       refresh();
       onDone();
@@ -269,6 +287,15 @@ export function AudiencePicker({ campaign, initialTab = "list", onDone }: { camp
               </span>
             </label>
           </fieldset>
+          {(f.engagement || campaign.take_over_prospects) && (
+            <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={moveIn} onChange={(e) => setTakeOver(e.target.checked)} />
+              <span>
+                <span className="font-medium">Move them into this campaign</span> — their other campaigns stop emailing them, so they get this
+                campaign’s emails instead of the generic follow-up.
+              </span>
+            </label>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm" aria-live="polite">
               {!hasFilter ? (

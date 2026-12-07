@@ -127,13 +127,13 @@ export function SendConfirmDialog({ campaign, open, onOpenChange, onConfirm, pen
                     {s!.recently_contacted > 0 && (
                       <p>
                         {num(s!.recently_contacted)} of these {s!.recently_contacted === 1 ? "was" : "were"} emailed by another campaign in the last{" "}
-                        {s!.cooldown_days} days. They’ll get this email once the {s!.cooldown_days}-day gap has passed.
+                        {s!.cooldown_days} business days. They’ll get this email once the {s!.cooldown_days}-business-day gap has passed.
                       </p>
                     )}
                     {s!.in_other_campaigns > 0 && (
                       <p>
                         {num(s!.in_other_campaigns)} {s!.recently_contacted > 0 ? "more are" : s!.in_other_campaigns === 1 ? "is" : "are"} also in another running
-                        campaign. Their emails will go out at least {s!.cooldown_days} days apart.
+                        campaign. Their emails will go out at least {s!.cooldown_days} business days apart.
                       </p>
                     )}
                   </>

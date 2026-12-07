@@ -1,8 +1,9 @@
 """Cross-campaign cooldown: one prospect never gets cold emails from two campaigns close together.
 
-A campaign's ``cross_campaign_cooldown_days`` (0 = off) makes each of its emails wait until that many days have
-passed since another campaign emailed the prospect. It is enforced at send reservation (``sending._reserve``), under
-a per-prospect lock, so two campaigns reaching the same prospect at the same moment cannot both pass the check.
+A campaign's ``cross_campaign_cooldown_days`` (0 = off) makes each of its emails wait until that many business days
+(Monday to Friday, in the campaign's time zone) have passed since another campaign emailed the prospect. It is
+enforced at send reservation (``sending._reserve``), under a per-prospect lock, so two campaigns reaching the same
+prospect at the same moment cannot both pass the check.
 The same lookups feed the send dialog and the enrollment preview, so the wait is visible before anything is sent.
 
 Only sequence emails count: test emails and manual replies in a conversation never start a cooldown.
@@ -16,8 +17,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Campaign, CampaignContact, ScheduledMessage, SentMessage
+from app.services.scheduling import add_delay, business_days_ago
 
-DEFAULT_DAYS = 14  # the column's default; also the window the send dialog reports when the cooldown is off
+DEFAULT_DAYS = 3  # business days; the column's default, and the window the send dialog reports when the cooldown is off
+WEEKDAYS = {0, 1, 2, 3, 4}
 IN_FLIGHT_RECHECK = timedelta(minutes=15)
 RUNNING = ("active", "scheduled")
 
@@ -28,8 +31,17 @@ class RecentSend:
     campaign_id: uuid.UUID | None
     campaign_name: str | None
 
-    def until(self, days: int) -> datetime:
-        return self.sent_at + timedelta(days=days)
+    def until(self, days: int, tz_name: str | None = None) -> datetime:
+        return add_delay(self.sent_at, days, business_days=True, tz_name=tz_name, sending_days=WEEKDAYS)
+
+
+def tz_of(campaign: Campaign) -> str | None:
+    return (campaign.schedule or {}).get("timezone")
+
+
+def since(now: datetime, days: int, tz_name: str | None = None) -> datetime:
+    """Sends at or after this moment are within ``days`` business days of ``now``."""
+    return business_days_ago(now, days, tz_name)
 
 
 def lock_contact(db: Session, contact_id: uuid.UUID) -> None:

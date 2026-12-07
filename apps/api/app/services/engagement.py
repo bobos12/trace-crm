@@ -15,7 +15,7 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Integer, and_, case, cast, distinct, exists, func, literal, or_, select, union
+from sqlalchemy import Integer, and_, case, cast, distinct, exists, func, literal, or_, select, true, union
 from sqlalchemy.orm import Session, aliased
 
 from app.models import (
@@ -344,6 +344,23 @@ def _engaged_query(campaign_id: uuid.UUID | None):
         .where(Contact.deleted_at.is_(None), level.is_not(None))
     )
     return stmt, level, last
+
+
+# Engagement segments for campaign audiences (smart filters, dynamic audiences). Counted the same way as the
+# Engaged Prospects page. Everyone in them engaged for real: a human click on a tracked link (scanner clicks don't
+# count), a demo or website visit, or a watched video; opens alone don't count. Prospects who already replied,
+# finished an application or asked for a call back are left out of every segment: they need a person, not a sequence.
+SEGMENTS = ("clicked_not_watched", "watched", "engaged")
+
+
+def segment_ids(segment: str):
+    """A select of the contact ids in an engagement segment."""
+    stmt, _, _ = _engaged_query(None)
+    s = stmt.subquery()
+    engaged = or_(s.c.clicks > 0, s.c.demo_visits > 0, s.c.watched_video > 0)
+    hot = or_(s.c.replies > 0, s.c.demo_completed > 0, s.c.callback_at.is_not(None))
+    cond = {"clicked_not_watched": s.c.watched_video == 0, "watched": s.c.watched_video > 0}.get(segment, true())
+    return select(s.c.id).where(engaged, ~hot, cond)
 
 
 def hide(db: Session, contact_id: uuid.UUID, user: User | None) -> None:

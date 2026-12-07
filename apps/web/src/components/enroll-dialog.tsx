@@ -215,7 +215,7 @@ export function EnrollDialog({ contactIds, open, onOpenChange, onDone }: { conta
                     {dry.data.summary.in_other_campaign > 0 &&
                       `${num(dry.data.summary.in_other_campaign)} ${dry.data.summary.in_other_campaign === 1 ? "is" : "are"} also in another running campaign. `}
                     {(campaign?.cross_campaign_cooldown_days ?? 0) > 0
-                      ? `They’re still added; their emails wait so campaigns stay ${campaign!.cross_campaign_cooldown_days} days apart.`
+                      ? `They’re still added; their emails wait so campaigns stay ${campaign!.cross_campaign_cooldown_days} business days apart.`
                       : "This campaign’s gap between campaigns is off, so they may get two emails close together."}
                   </p>
                 )}

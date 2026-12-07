@@ -16,7 +16,7 @@ import { EmptyState, ErrorState, Field, NativeSelect, Pagination, StatusBadge } 
 import { ScheduleEditor } from "@/components/schedule-editor";
 import { api, errorMessage } from "@/lib/api";
 import { dateTime, humanize, relTime } from "@/lib/format";
-import type { Campaign, CampaignMessage, EmailAccount, Page, Schedule } from "@/lib/types";
+import { ENGAGEMENT_LABELS, type Campaign, type CampaignMessage, type EmailAccount, type Page, type Schedule } from "@/lib/types";
 
 const PAGE_SIZE = 50;
 const finished = (c: Campaign) => c.status === "completed" || c.status === "stopped";
@@ -166,6 +166,7 @@ type SettingsDraft = {
   fallbacks: string;
   stop_on_auto_reply: boolean;
   cooldown_days: number;
+  take_over: boolean;
   start_at: string;
   campaign_type: string;
   target_location: string;
@@ -183,6 +184,7 @@ function toDraft(c: Campaign): SettingsDraft {
     fallbacks: Object.entries(c.variable_fallbacks ?? {}).map(([k, v]) => `${k}=${v}`).join("\n"),
     stop_on_auto_reply: c.stop_on_auto_reply,
     cooldown_days: c.cross_campaign_cooldown_days,
+    take_over: c.take_over_prospects,
     // datetime-local wants local time without zone
     start_at: c.start_at ? new Date(new Date(c.start_at).getTime() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "",
     campaign_type: c.campaign_type ?? "",
@@ -222,6 +224,7 @@ export function CampaignSettings({ campaign, canWrite }: { campaign: Campaign; c
           variable_fallbacks: fallbacks,
           stop_on_auto_reply: draft.stop_on_auto_reply,
           cross_campaign_cooldown_days: draft.cooldown_days,
+          take_over_prospects: draft.take_over,
           start_at: draft.start_at ? new Date(draft.start_at).toISOString() : null,
           campaign_type: draft.campaign_type,
           target_location: draft.target_location,
@@ -232,6 +235,7 @@ export function CampaignSettings({ campaign, canWrite }: { campaign: Campaign; c
     onSuccess: (c) => {
       qc.setQueryData(["campaign", campaign.id], c);
       qc.invalidateQueries({ queryKey: ["campaign-preflight", campaign.id] });
+      if (c.take_over_prospects && !campaign.take_over_prospects) for (const k of ["campaigns", "campaign-leads"]) qc.invalidateQueries({ queryKey: [k] });
       toast.success("Campaign settings saved");
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -335,17 +339,28 @@ export function CampaignSettings({ campaign, canWrite }: { campaign: Campaign; c
               </Field>
             )}
             <Field
-              label="Gap after another campaign’s email (days)"
+              label="Gap after another campaign’s email (business days)"
               htmlFor="cs-cooldown"
               hint={
                 draft.cooldown_days > 0
-                  ? `If another campaign emailed a prospect in the last ${draft.cooldown_days} day${draft.cooldown_days === 1 ? "" : "s"}, this campaign’s email waits until the gap has passed. Nobody is skipped.`
+                  ? `If another campaign emailed a prospect in the last ${draft.cooldown_days} business day${draft.cooldown_days === 1 ? "" : "s"} (Monday to Friday), this campaign’s email waits until the gap has passed. Nobody is skipped.`
                   : "Off: a prospect on two lists can get emails from both campaigns on the same day."
               }
             >
-              <Input id="cs-cooldown" type="number" min={0} max={365} className="w-28" disabled={readOnly} value={draft.cooldown_days}
-                onChange={(e) => setDraft({ ...draft, cooldown_days: Math.max(0, Math.min(365, Math.floor(Number(e.target.value) || 0))) })} />
+              <Input id="cs-cooldown" type="number" min={0} max={60} className="w-28" disabled={readOnly} value={draft.cooldown_days}
+                onChange={(e) => setDraft({ ...draft, cooldown_days: Math.max(0, Math.min(60, Math.floor(Number(e.target.value) || 0))) })} />
             </Field>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" disabled={readOnly} checked={draft.take_over}
+                onChange={(e) => setDraft({ ...draft, take_over: e.target.checked })} />
+              <span>
+                Move prospects into this campaign
+                <span className="block text-xs text-muted-foreground">
+                  When a prospect is added here, their other campaigns stop emailing them, so they get this campaign’s emails instead of a generic
+                  follow-up.{draft.take_over && !campaign.take_over_prospects ? " Saving applies this to the prospects already in this campaign." : ""}
+                </span>
+              </span>
+            </label>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" disabled={readOnly} checked={draft.stop_on_auto_reply}
                 onChange={(e) => setDraft({ ...draft, stop_on_auto_reply: e.target.checked })} />
@@ -381,6 +396,7 @@ function filterSummary(f: Campaign["audience_filter"]) {
   if (f.lead_status) parts.push(`Status ${humanize(f.lead_status)}`);
   if (f.verification_status) parts.push(`Email ${f.verification_status}`);
   if (f.participation) parts.push(f.participation === "never" ? "Never in a campaign" : "Was in a campaign");
+  if (f.engagement) parts.push(ENGAGEMENT_LABELS[f.engagement]);
   for (const [k, v] of Object.entries(f.custom ?? {})) parts.push(`${k} = ${v}`);
   return parts.join(" · ") || "No filters";
 }

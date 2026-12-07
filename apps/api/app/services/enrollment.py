@@ -1,7 +1,6 @@
 """Enrollment dry runs and per-lead personalized previews. Read-only: nothing here sends or enrolls."""
 
 import uuid
-from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -64,8 +63,8 @@ def report(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID]) -> lis
         CampaignContact.status != "removed")))
     suppressed = suppressed_set(db, [c.email for c in contacts.values()])
     # not a skip reason: these prospects are added, and their emails wait out the campaign's cooldown
-    days = campaign.cross_campaign_cooldown_days
-    recent = cooldown.recent_other_sends(db, campaign.id, list(contacts), utcnow() - timedelta(days=days)) if days else {}
+    days, tz = campaign.cross_campaign_cooldown_days, cooldown.tz_of(campaign)
+    recent = cooldown.recent_other_sends(db, campaign.id, list(contacts), cooldown.since(utcnow(), days, tz)) if days else {}
     others = cooldown.other_running_campaigns(db, campaign.id, list(contacts))
     out = []
     for cid in ids:
@@ -89,11 +88,12 @@ def report(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID]) -> lis
         note = None
         if status in ("ready", "missing_fields"):
             if send := recent.get(cid):
-                note = {"kind": "recently_contacted", "until": send.until(days).isoformat(),
-                        "message": f"{cooldown.describe(send, capital=True)}: waits until {send.until(days):%b} {send.until(days).day}"}
+                until = send.until(days, tz)
+                note = {"kind": "recently_contacted", "until": until.isoformat(),
+                        "message": f"{cooldown.describe(send, capital=True)}: waits until {until:%b} {until.day}"}
             elif cid in others:
                 note = {"kind": "in_other_campaign", "until": None,
-                        "message": f"Also in “{others[cid]}”" + (f": emails stay {days} days apart" if days else "")}
+                        "message": f"Also in “{others[cid]}”" + (f": emails stay {days} business days apart" if days else "")}
         merge = sending.contact_variables(db, c)
         out.append({"contact_id": str(c.id), "email": c.email, "first_name": c.first_name, "last_name": c.last_name,
                     "company_name": merge.get("company_name") or None, "lead_status": c.lead_status,

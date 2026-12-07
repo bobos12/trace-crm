@@ -27,6 +27,8 @@ class AudienceFilter(BaseModel):
     missing_name: bool | None = None  # no first name, so {{first_name}} can't be used
     # no first name or no company name, so {{first_name}} or {{company_name}} can't be used: the Missing data tab
     missing_data: bool | None = None
+    # engaged with our emails (see engagement.SEGMENTS): clicked but didn't watch the video, watched it, or either
+    engagement: Literal["clicked_not_watched", "watched", "engaged"] | None = None
     custom: dict[str, str] = Field(default_factory=dict)  # custom field name -> value (case-insensitive match)
 
     @field_validator("custom")
@@ -88,6 +90,10 @@ def contacts_query(f: AudienceFilter) -> Select:
         stmt = stmt.where(func.coalesce(func.trim(Contact.first_name), "") == "")
     if f.missing_data:
         stmt = stmt.where(or_(no_first_name(), no_company_name()))
+    if f.engagement:
+        from app.services.engagement import segment_ids  # engagement imports far more than this module
+
+        stmt = stmt.where(Contact.id.in_(segment_ids(f.engagement)))
     for key, value in f.custom.items():
         stmt = stmt.where(func.lower(Contact.custom_fields[key].astext) == value.strip().lower())
     return stmt

@@ -337,9 +337,10 @@ def _reserve(sm_id: uuid.UUID) -> _Reserved | str:
             cooldown.lock_contact(db, contact.id)
             if cooldown.other_send_in_flight(db, campaign.id, contact.id):
                 return defer(now + cooldown.IN_FLIGHT_RECHECK, "cooldown: another campaign is emailing this prospect")
-            recent = cooldown.recent_other_sends(db, campaign.id, [contact.id], now - timedelta(days=days)).get(contact.id)
+            tz = cooldown.tz_of(campaign)
+            recent = cooldown.recent_other_sends(db, campaign.id, [contact.id], cooldown.since(now, days, tz)).get(contact.id)
             if recent:
-                return defer(recent.until(days), f"cooldown: {cooldown.describe(recent)}")
+                return defer(recent.until(days, tz), f"cooldown: {cooldown.describe(recent)}")
 
         mailbox =db.scalar(select(EmailAccount).where(EmailAccount.id == sm.email_account_id).with_for_update())
         if cc.current_step == 0:

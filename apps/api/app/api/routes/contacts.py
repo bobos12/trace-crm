@@ -91,11 +91,12 @@ def contact_filter(
     company_id: uuid.UUID | None = None,
     missing_name: bool | None = None,
     missing_data: bool | None = None,
+    engagement: str | None = Query(None, pattern="^(clicked_not_watched|watched|engaged)$"),
 ) -> AudienceFilter:
     return AudienceFilter(q=q, lead_status=lead_status, verification_status=verification_status, state=state,
                           city=city, industry=industry, tag=tag, batch_id=batch_id, campaign_id=campaign_id,
                           not_in_campaign_id=not_in_campaign_id, participation=participation, company_id=company_id,
-                          missing_name=missing_name or None, missing_data=missing_data or None)
+                          missing_name=missing_name or None, missing_data=missing_data or None, engagement=engagement)
 
 
 def _out(db: Session, contacts: list[Contact]) -> list[ContactOut]:
@@ -316,7 +317,8 @@ def contact_outreach(contact_id: uuid.UUID, _: User = Depends(reader), db: Sessi
             .order_by(CampaignContact.created_at.desc()))
     ]
     rows = db.execute(
-        select(SentMessage, Campaign.name, Campaign.cross_campaign_cooldown_days, SequenceStep.position)
+        select(SentMessage, Campaign.name, Campaign.cross_campaign_cooldown_days, Campaign.schedule,
+               SequenceStep.position)
         .outerjoin(Campaign, Campaign.id == SentMessage.campaign_id)
         .outerjoin(ScheduledMessage, ScheduledMessage.id == SentMessage.scheduled_message_id)
         .outerjoin(SequenceStep, SequenceStep.id == ScheduledMessage.sequence_step_id)
@@ -324,19 +326,21 @@ def contact_outreach(contact_id: uuid.UUID, _: User = Depends(reader), db: Sessi
         .order_by(SentMessage.sent_at).limit(500)
     ).all()
     emails = []
-    for i, (m, name, days, position) in enumerate(rows):
-        gap, other = None, None
+    for i, (m, name, days, schedule, position) in enumerate(rows):
+        gap, other, too_close = None, None, False
         if m.kind == "sequence":
             prev = next((p for p in reversed(rows[:i])
                          if p[0].kind == "sequence" and p[0].campaign_id != m.campaign_id), None)
             if prev:
                 gap, other = (m.sent_at - prev[0].sent_at).total_seconds() / 86400, prev[1]
+                # with the cooldown off, still flag what it would have caught
+                too_close = m.sent_at < cooldown.RecentSend(prev[0].sent_at, None, None).until(
+                    days or cooldown.DEFAULT_DAYS, (schedule or {}).get("timezone"))
         emails.append({
             "id": str(m.id), "sent_at": m.sent_at, "kind": m.kind, "subject": m.subject, "from_email": m.from_email,
             "campaign_id": str(m.campaign_id) if m.campaign_id else None, "campaign_name": name, "step": position,
             "gap_days": round(gap, 1) if gap is not None else None, "previous_campaign_name": other,
-            # with the cooldown off, still flag what it would have caught
-            "too_close": gap is not None and gap < (days or cooldown.DEFAULT_DAYS),
+            "too_close": too_close,
         })
     return {"campaigns": campaigns, "emails": emails[::-1]}
 
