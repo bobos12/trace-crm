@@ -3,6 +3,7 @@
 import email
 import pathlib
 import shutil
+import uuid
 from datetime import timedelta
 from email import policy
 
@@ -363,7 +364,7 @@ def test_daily_limit_and_window_defer(client, db, outbox, compliance):
         "outside sending window (mailbox schedule)"
 
 
-def _second_mailbox(client, db, daily_limit: int) -> str:
+def _second_mailbox(client, db, daily_limit: int = 50) -> str:
     r = client.post("/api/email-accounts/sandbox", json={"email": "second@trace.studio", "display_name": "Alex at Trace"})
     assert r.status_code == 201, r.text
     mid = r.json()["id"]
@@ -405,6 +406,60 @@ def test_full_mailbox_hands_new_leads_to_another(client, db, outbox, compliance)
     assert sending.send_due() == {"sent": 2}
     db.expire_all()
     assert _sent_per_mailbox(db) == {MAILBOX: 1, "second@trace.studio": 2}
+
+
+def _from(db, to_email: str) -> list[str]:
+    return list(db.scalars(select(SentMessage.from_email).where(SentMessage.to_email == to_email)
+                           .order_by(SentMessage.sent_at)))
+
+
+def _first_campaign_from_second_mailbox(client, db, lead_ids, **mailbox):
+    """Mailbox A (rotation would prefer it: the most room) and mailbox B, which already emailed ``lead_ids``."""
+    a = setup_mailbox(client, db, daily_limit=200)
+    b = _second_mailbox(client, db, **mailbox)
+    setup_campaign(client, b, lead_ids, steps=STEPS[:1], name="First")
+    assert sending.send_due() == {"sent": len(lead_ids)}
+    return a, b
+
+
+def test_new_campaign_uses_the_mailbox_that_emailed_them_before(client, db, outbox, compliance):
+    known, new = make_contacts(client, "known@acmebail.com", "new@acmebail.com")
+    a, b = _first_campaign_from_second_mailbox(client, db, [known])
+    cid = setup_campaign(client, a, [known, new], steps=STEPS[:1], name="Follow-up", start=False,
+                         cross_campaign_cooldown_days=0)
+    assert client.patch(f"/api/campaigns/{cid}", json={"mailbox_ids": [a, b]}).status_code == 200
+    assert client.post(f"/api/campaigns/{cid}/start").status_code == 200
+    assert sending.send_due() == {"sent": 2}
+    db.expire_all()
+    assert _from(db, "known@acmebail.com") == ["second@trace.studio", "second@trace.studio"]
+    assert _from(db, "new@acmebail.com") == [MAILBOX]  # never emailed: the usual rotation
+
+
+def test_same_mailbox_waits_for_room_instead_of_switching(client, db, outbox, compliance):
+    [known] = make_contacts(client, "known@acmebail.com")
+    a, b = _first_campaign_from_second_mailbox(client, db, [known], daily_limit=1)  # B is now full for today
+    cid = setup_campaign(client, a, [known], steps=STEPS[:1], name="Follow-up", start=False,
+                         cross_campaign_cooldown_days=0)
+    assert client.patch(f"/api/campaigns/{cid}", json={"mailbox_ids": [a, b]}).status_code == 200
+    assert client.post(f"/api/campaigns/{cid}/start").status_code == 200
+    assert sending.send_due() == {"deferred": 1}
+    db.expire_all()
+    waiting = db.scalar(select(ScheduledMessage).where(ScheduledMessage.status == "queued"))
+    assert waiting.email_account_id == uuid.UUID(b)
+
+
+def test_previous_mailbox_that_cannot_send_falls_back_to_rotation(client, db, outbox, compliance):
+    [known] = make_contacts(client, "known@acmebail.com")
+    a, b = _first_campaign_from_second_mailbox(client, db, [known])
+    db.execute(EmailAccount.__table__.update().where(EmailAccount.id == uuid.UUID(b)).values(status="error"))
+    db.commit()
+    cid = setup_campaign(client, a, [known], steps=STEPS[:1], name="Follow-up", start=False,
+                         cross_campaign_cooldown_days=0)
+    assert client.patch(f"/api/campaigns/{cid}", json={"mailbox_ids": [a, b]}).status_code == 200
+    assert client.post(f"/api/campaigns/{cid}/start").status_code == 200
+    assert sending.send_due() == {"sent": 1}
+    db.expire_all()
+    assert _from(db, "known@acmebail.com") == ["second@trace.studio", MAILBOX]
 
 
 def test_pause_resume_and_stop(client, db, outbox, compliance):

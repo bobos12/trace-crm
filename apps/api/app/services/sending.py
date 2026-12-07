@@ -208,6 +208,21 @@ def pick_mailbox(db: Session, campaign: Campaign, now: datetime, *, claimed: dic
     return best
 
 
+def previous_mailboxes(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID]) -> dict[uuid.UUID, uuid.UUID]:
+    """Per prospect, the mailbox that last sent them a campaign email, if this campaign can send from it too. A
+    prospect who heard from one address (and maybe clicked or replied there) keeps hearing from that address, and a
+    mailbox that lands in spam for them doesn't take over from the one that reached them."""
+    ids = [m.id for m in campaign.mailboxes]
+    if not contact_ids or not ids:
+        return {}
+    return dict(db.execute(
+        select(SentMessage.contact_id, SentMessage.email_account_id)
+        .where(SentMessage.contact_id.in_(contact_ids), SentMessage.kind == "sequence",
+               SentMessage.email_account_id.in_(ids))
+        .order_by(SentMessage.contact_id, SentMessage.sent_at.desc())
+        .distinct(SentMessage.contact_id)).all())
+
+
 def dispatch_due(db: Session, now: datetime | None = None) -> list[uuid.UUID]:
     """Queue the next step for every due lead, then return queued messages that are due to send."""
     now = now or utcnow()
@@ -230,6 +245,7 @@ def dispatch_due(db: Session, now: datetime | None = None) -> list[uuid.UUID]:
     ))
     campaigns: dict[uuid.UUID, Campaign] = {}
     claimed: dict[uuid.UUID, int] = {}  # leads assigned per mailbox in this pass (their rows aren't flushed yet)
+    previous: dict[uuid.UUID, dict[uuid.UUID, uuid.UUID]] = {}  # campaign -> prospect -> mailbox that last emailed them
     for cc in due:
         campaign = campaigns.get(cc.campaign_id) or db.get(Campaign, cc.campaign_id)
         campaigns[campaign.id] = campaign
@@ -238,7 +254,14 @@ def dispatch_due(db: Session, now: datetime | None = None) -> list[uuid.UUID]:
             cc.status, cc.next_send_at, cc.stop_reason = "completed", None, "sequence_finished"
             continue
         if cc.email_account_id is None:  # a lead stays on one mailbox so follow-ups thread correctly
-            cc.email_account_id = pick_mailbox(db, campaign, now, claimed=claimed)
+            if campaign.id not in previous:
+                previous[campaign.id] = previous_mailboxes(
+                    db, campaign, [d.contact_id for d in due if d.campaign_id == campaign.id and d.email_account_id is None])
+            same = previous[campaign.id].get(cc.contact_id)
+            boxes = {m.id: m for m in campaign.mailboxes}
+            # the address that emailed them before, unless it can't send at all (then the usual rotation)
+            cc.email_account_id = same if same and usable(boxes[same], now) else pick_mailbox(db, campaign, now,
+                                                                                              claimed=claimed)
             if cc.email_account_id is None:
                 campaign.last_error = "No connected mailbox is available"
                 continue
@@ -350,7 +373,9 @@ def _reserve(sm_id: uuid.UUID) -> _Reserved | str:
             other = None
             if mailbox is None or not usable(mailbox, now):
                 other = pick_mailbox(db, campaign, now)
-            elif sent_today(db, mailbox, now) >= mailbox.daily_limit:
+            elif (sent_today(db, mailbox, now) >= mailbox.daily_limit
+                  and previous_mailboxes(db, campaign, [contact.id]).get(contact.id) != mailbox.id):
+                # a prospect this mailbox emailed before waits for its room instead of hearing from a new address
                 other = pick_mailbox(db, campaign, now, exclude=mailbox.id, need_room=True)
             if other:
                 mailbox = db.scalar(select(EmailAccount).where(EmailAccount.id == other).with_for_update())
