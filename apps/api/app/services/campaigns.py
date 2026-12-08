@@ -232,7 +232,8 @@ def stop(db: Session, campaign: Campaign) -> None:
 
 
 def maybe_complete(db: Session, campaign: Campaign) -> bool:
-    if campaign.status != "active":
+    # a dynamic audience never runs out: it stays running, waiting for the next prospect who matches
+    if campaign.status != "active" or campaign.audience_mode == "dynamic":
         return False
     remaining = db.scalar(
         select(func.count()).select_from(CampaignContact).where(
@@ -872,12 +873,14 @@ def recipient_summary(db: Session, campaign: Campaign) -> dict:
 
 def sync_dynamic_audiences(db: Session, limit: int = 1000) -> int:
     """Add newly matching prospects to running campaigns with a dynamic audience. Prospects removed by hand are
-    never added back automatically (they are still in the campaign, as removed)."""
+    never added back automatically (they are still in the campaign, as removed).
+    A dynamic campaign that was closed when its prospects ran out (before dynamic campaigns stayed open) is reopened
+    when someone new matches, as long as it can send; a stopped one is never touched."""
     from app.services.audience import AudienceFilter, contacts_query
 
     added = 0
     campaigns = list(db.scalars(select(Campaign).where(
-        Campaign.audience_mode == "dynamic", Campaign.status.in_(("active", "scheduled")),
+        Campaign.audience_mode == "dynamic", Campaign.status.in_(("active", "scheduled", "completed")),
         Campaign.deleted_at.is_(None), Campaign.archived_at.is_(None))))
     for c in campaigns:
         f = AudienceFilter.model_validate(c.audience_filter or {})
@@ -885,6 +888,16 @@ def sync_dynamic_audiences(db: Session, limit: int = 1000) -> int:
             continue
         f = f.model_copy(update={"not_in_campaign_id": c.id})
         ids = list(db.scalars(contacts_query(f).with_only_columns(Contact.id).order_by(Contact.created_at).limit(limit)))
-        if ids:
-            added += enroll_contacts(db, c, ids, None, reactivate_removed=False)["enrolled"]
+        if not ids:
+            continue
+        reopen = c.status == "completed"
+        sp = db.begin_nested()
+        if reopen:  # completed -> active, as readd_filled_in does; closed again below if nothing to send
+            c.status, c.completed_at = "active", None
+        n = enroll_contacts(db, c, ids, None, reactivate_removed=False)["enrolled"]
+        if reopen and (not n or preflight(db, c)):
+            sp.rollback()  # nobody new could join, or it can't send yet: leave it as it was
+            continue
+        sp.commit()
+        added += n
     return added

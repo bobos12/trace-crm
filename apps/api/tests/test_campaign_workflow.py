@@ -230,6 +230,28 @@ def test_dynamic_audience_adds_new_matches_but_not_removed(client, db, outbox):
     assert client.patch(f"/api/campaigns/{other}", json={"audience_mode": "dynamic"}).status_code == 422
 
 
+def test_dynamic_campaign_stays_open_when_everyone_is_done(client, db, outbox):
+    cid, _ = list_campaign(client, db, n=1, steps=STEPS[:1], start=False)
+    client.patch(f"/api/campaigns/{cid}", json={"audience_mode": "dynamic",
+                                                "audience_filter": {"state": "TX", "industry": "Bail Bonds"}})
+    client.post(f"/api/campaigns/{cid}/start")
+    assert sending.send_due() == {"sent": 1}
+    engine.complete_finished()
+    assert client.get(f"/api/campaigns/{cid}").json()["status"] == "active"  # waiting for the next match
+    upload(client, xlsx(texas_rows(1, start=10)), name="more.xlsx")
+    assert engine.sync_audiences() == 1
+
+    # one closed before dynamic campaigns stayed open is reopened when someone new matches
+    c = db.get(Campaign, cid)
+    c.status, c.completed_at = "completed", utcnow()
+    db.commit()
+    assert engine.sync_audiences() == 0  # nobody new: stays as it was
+    assert client.get(f"/api/campaigns/{cid}").json()["status"] == "completed"
+    upload(client, xlsx(texas_rows(1, start=20)), name="newer.xlsx")
+    assert engine.sync_audiences() == 1
+    assert client.get(f"/api/campaigns/{cid}").json()["status"] == "active"
+
+
 def test_history_and_analytics_use_stated_denominators(client, db, outbox):
     cid, mid = list_campaign(client, db, n=4)
     assert sending.send_due() == {"sent": 4}
