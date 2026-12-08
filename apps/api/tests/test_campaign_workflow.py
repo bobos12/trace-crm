@@ -241,6 +241,24 @@ def test_dynamic_campaign_stays_open_when_everyone_is_done(client, db, outbox):
     upload(client, xlsx(texas_rows(1, start=10)), name="more.xlsx")
     assert engine.sync_audiences() == 1
 
+    # a follow-up added now: the first prospect (already through email 1) gets it next; the newcomer gets email 1
+    # first, then the follow-up
+    steps = client.get(f"/api/campaigns/{cid}").json()["steps"]
+    r = client.put(f"/api/campaigns/{cid}/steps", json={"steps": [
+        {**steps[0]}, {"name": "Follow-up", "delay_days": 2, "body": "Hi {{first_name}}, following up.",
+                       "reply_in_thread": True}]})
+    assert r.status_code == 200, r.text
+    rows = {c["email"]: c for c in client.get(f"/api/campaigns/{cid}/contacts").json()["items"]}
+    assert rows["owner0@txbail0.com"]["status"] == "active" and rows["owner0@txbail0.com"]["current_step"] == 1
+    assert rows["owner10@txbail10.com"]["current_step"] == 0
+    for _ in range(3):
+        due_now(db, cid)
+        sending.send_due()
+    got = {}
+    for m in db.scalars(select(SentMessage).where(SentMessage.campaign_id == cid).order_by(SentMessage.sent_at)):
+        got.setdefault(m.to_email, []).append("follow-up" if m.body_html.count("following up") else "first")
+    assert got == {"owner0@txbail0.com": ["first", "follow-up"], "owner10@txbail10.com": ["first", "follow-up"]}
+
     # one closed before dynamic campaigns stayed open is reopened when someone new matches
     c = db.get(Campaign, cid)
     c.status, c.completed_at = "completed", utcnow()

@@ -562,13 +562,31 @@ def replace_steps(db: Session, campaign: Campaign, steps: list[dict]) -> None:
     db.expire(campaign, ["steps"])
     if finished:
         reopen_for_follow_ups(db, campaign)
+    elif campaign.status in ("active", "paused", "error"):
+        continue_finished(db, campaign)  # prospects already through the old last email get the new follow-ups
 
 
 def reopen_for_follow_ups(db: Session, campaign: Campaign) -> int:
-    """A completed campaign that just got new follow-ups goes back to active. Prospects who finished the sequence
-    without replying continue with the next email; its wait counts from the last email they got, so a follow-up that
-    is already due goes out in the next sending window. Replied, unsubscribed, bounced, stopped and removed prospects
-    stay where they are, and the sender still checks suppression and replies at sending time."""
+    """A completed campaign that just got new follow-ups goes back to active, and the prospects who finished the
+    sequence continue (see continue_finished)."""
+    reopened = continue_finished(db, campaign)
+    if not reopened:
+        raise CampaignError("Nobody is waiting for a follow-up: every prospect replied, unsubscribed, bounced or was "
+                            "stopped")
+    # completed -> active happens only here; transition() keeps a finished campaign closed everywhere else
+    campaign.status, campaign.completed_at, campaign.last_error = "active", None, None
+    problems = preflight(db, campaign)
+    if problems:
+        raise CampaignError("The campaign can't send the new follow-ups yet", problems)
+    return reopened
+
+
+def continue_finished(db: Session, campaign: Campaign) -> int:
+    """After follow-ups are added: prospects who finished the sequence without replying continue with the next email;
+    its wait counts from the last email they got, so a follow-up that is already due goes out in the next sending
+    window. Replied, unsubscribed, bounced, stopped and removed prospects stay where they are, and the sender still
+    checks suppression and replies at sending time. Also for a running campaign (a dynamic one never closes, so its
+    first prospects can be done while new ones are still joining)."""
     now = utcnow()
     last_sent = (select(SentMessage.contact_id, func.max(SentMessage.sent_at).label("at"))
                  .where(SentMessage.campaign_id == campaign.id, SentMessage.kind == "sequence")
@@ -592,15 +610,7 @@ def reopen_for_follow_ups(db: Session, campaign: Campaign) -> int:
                         sending_days=set(schedule.get("days") or []))
         cc.status, cc.stop_reason, cc.next_send_at = "active", None, max(due, now)
         reopened += 1
-    if not reopened:
-        raise CampaignError("Nobody is waiting for a follow-up: every prospect replied, unsubscribed, bounced or was "
-                            "stopped")
     db.flush()
-    # completed -> active happens only here; transition() keeps a finished campaign closed everywhere else
-    campaign.status, campaign.completed_at, campaign.last_error = "active", None, None
-    problems = preflight(db, campaign)
-    if problems:
-        raise CampaignError("The campaign can't send the new follow-ups yet", problems)
     return reopened
 
 
