@@ -762,7 +762,7 @@ export type SettingsResponse = {
   compliance_problems: string[];
 };
 
-export type EnrollStatus = "ready" | "missing_fields" | "already_enrolled" | "suppressed" | "invalid_email" | "closed_stage" | "not_found";
+export type EnrollStatus = "ready" | "missing_fields" | "already_enrolled" | "already_received" | "suppressed" | "invalid_email" | "closed_stage" | "not_found";
 
 export type EnrollReportRow = {
   contact_id: string;

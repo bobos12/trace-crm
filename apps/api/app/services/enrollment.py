@@ -13,7 +13,8 @@ from app.services.rendering import MissingVariables, render_email, render_string
 
 CLOSED_STAGES = ("won", "lost", "not_interested")
 # Mirrors campaigns.enroll_contacts, plus missing merge fields (which the sender would block)
-STATUSES = ("ready", "missing_fields", "already_enrolled", "suppressed", "invalid_email", "closed_stage", "not_found")
+STATUSES = ("ready", "missing_fields", "already_enrolled", "already_received", "suppressed", "invalid_email",
+            "closed_stage", "not_found")
 
 
 def missing_variables(db: Session, campaign: Campaign, contact: Contact) -> list[str]:
@@ -58,9 +59,11 @@ def report(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID]) -> lis
     ids = list(dict.fromkeys(contact_ids))
     contacts = {c.id: c for c in db.scalars(select(Contact).where(Contact.id.in_(ids), Contact.deleted_at.is_(None)))}
     # removed prospects (by hand, or left out for missing data) are added back by an explicit add, so they're not "in"
-    enrolled = set(db.scalars(select(CampaignContact.contact_id).where(
-        CampaignContact.campaign_id == campaign.id, CampaignContact.contact_id.in_(ids),
-        CampaignContact.status != "removed")))
+    rows = {cc.contact_id: cc for cc in db.scalars(select(CampaignContact).where(
+        CampaignContact.campaign_id == campaign.id, CampaignContact.contact_id.in_(ids)))}
+    enrolled = {cid for cid, cc in rows.items() if cc.status != "removed"}
+    from app.services.campaigns import received_next_email
+    received = received_next_email(db, campaign, rows, [cid for cid in contacts if cid not in enrolled])
     suppressed = suppressed_set(db, [c.email for c in contacts.values()])
     # not a skip reason: these prospects are added, and their emails wait out the campaign's cooldown
     days, tz = campaign.cross_campaign_cooldown_days, cooldown.tz_of(campaign)
@@ -82,6 +85,8 @@ def report(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID]) -> lis
             status = "invalid_email"
         elif c.lead_status in CLOSED_STAGES:
             status = "closed_stage"
+        elif cid in received:
+            status = "already_received"
         else:
             missing = missing_variables(db, campaign, c)
             status = "missing_fields" if missing else "ready"

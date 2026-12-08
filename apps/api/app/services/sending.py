@@ -354,12 +354,21 @@ def _reserve(sm_id: uuid.UUID) -> _Reserved | str:
             return cancel("suppressed", "unsubscribed")
         if contact.verification_status == "invalid":
             return cancel("invalid email", "stopped")
+        # held until this reservation commits, so another campaign's reservation for the same prospect waits and then
+        # sees this one as in flight: two campaigns can't both pass the checks below at the same moment
+        cooldown.lock_contact(db, contact.id)
+        if cooldown.other_send_in_flight(db, campaign.id, contact.id):
+            return defer(now + cooldown.IN_FLIGHT_RECHECK, "cooldown: another campaign is emailing this prospect")
+        if contact.id in cooldown.already_received(db, campaign.id, [contact.id], step):
+            # never the same email twice: the prospect leaves this campaign, as if removed, with the reason recorded
+            sm.status, sm.last_error = "cancelled", "Not sent: already received this email from another campaign"
+            cc.status, cc.stop_reason, cc.next_send_at = "removed", cooldown.ALREADY_RECEIVED, None
+            log_activity(db, contact.id, "campaign",
+                         f"Taken out of campaign “{campaign.name}”: already received “{step.subject or 'this email'}” "
+                         "from another campaign", None, campaign_id=str(campaign.id))
+            db.commit()
+            return cooldown.ALREADY_RECEIVED
         if days := campaign.cross_campaign_cooldown_days:
-            # held until this reservation commits, so another campaign's reservation for the same prospect waits
-            # and then sees this one as in flight
-            cooldown.lock_contact(db, contact.id)
-            if cooldown.other_send_in_flight(db, campaign.id, contact.id):
-                return defer(now + cooldown.IN_FLIGHT_RECHECK, "cooldown: another campaign is emailing this prospect")
             tz = cooldown.tz_of(campaign)
             recent = cooldown.recent_other_sends(db, campaign.id, [contact.id], cooldown.since(now, days, tz)).get(contact.id)
             if recent:

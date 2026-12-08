@@ -280,7 +280,7 @@ def enroll_contacts(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID
         raise CampaignError("Cannot add prospects to a finished or archived campaign")
     ids = list(dict.fromkeys(contact_ids))
     result = {"enrolled": 0, "skipped_existing": 0, "skipped_suppressed": 0, "skipped_invalid": 0,
-              "skipped_missing_fields": 0}
+              "skipped_missing_fields": 0, "skipped_already_received": 0}
     if not ids:
         return result
     contacts = list(db.scalars(select(Contact).where(Contact.id.in_(ids), Contact.deleted_at.is_(None))))
@@ -289,6 +289,7 @@ def enroll_contacts(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID
     existing = {cid for cid, cc in rows.items() if not (reactivate_removed and cc.status == "removed")}
     suppressed = set(db.scalars(select(SuppressionEntry.email).where(SuppressionEntry.email.in_([c.email for c in contacts]))))
     missing = missing_by_contact(db, campaign, [c for c in contacts if c.id not in existing])
+    received = received_next_email(db, campaign, rows, [c.id for c in contacts if c.id not in existing])
     now = utcnow()
     added: list[uuid.UUID] = []
     for c in contacts:
@@ -298,6 +299,8 @@ def enroll_contacts(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID
             result["skipped_suppressed"] += 1
         elif c.verification_status == "invalid" or c.lead_status in ("not_interested", "won", "lost"):
             result["skipped_invalid"] += 1
+        elif c.id in received:  # another campaign already sent them the email they would get next
+            result["skipped_already_received"] += 1
         elif c.id in missing:
             result["skipped_missing_fields"] += 1
             if c.id not in rows:
@@ -328,6 +331,21 @@ def enroll_contacts(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID
     if campaign.take_over_prospects and added:
         result["moved_from_other_campaigns"] = take_over(db, campaign, added, user)
     return result
+
+
+def received_next_email(db: Session, campaign: Campaign, rows: dict[uuid.UUID, CampaignContact],
+                         contact_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Of these prospects, those another campaign already sent the email this campaign would send them next (step 1
+    for a new prospect; the step after the last one received for a prospect added back)."""
+    by_step: dict[int, list[uuid.UUID]] = {}
+    for cid in contact_ids:
+        by_step.setdefault((rows[cid].current_step if cid in rows else 0) + 1, []).append(cid)
+    steps = {s.position: s for s in campaign.steps}
+    out: set[uuid.UUID] = set()
+    for position, ids in by_step.items():
+        if step := steps.get(position):
+            out |= cooldown.already_received(db, campaign.id, ids, step)
+    return out
 
 
 MOVED = "moved_to_campaign"

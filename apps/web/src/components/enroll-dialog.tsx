@@ -27,6 +27,7 @@ export const ENROLL_STATUS: Record<EnrollStatus, { label: string; tone: string }
   ready: { label: "Ready", tone: TONE.ok },
   missing_fields: { label: "Missing merge fields", tone: TONE.warn },
   already_enrolled: { label: "Already in campaign", tone: TONE.muted },
+  already_received: { label: "Already got this email", tone: TONE.muted },
   suppressed: { label: "Suppressed", tone: TONE.bad },
   invalid_email: { label: "Invalid email", tone: TONE.bad },
   closed_stage: { label: "Closed (won/lost/not interested)", tone: TONE.muted },
@@ -202,9 +203,10 @@ export function EnrollDialog({ contactIds, open, onOpenChange, onDone }: { conta
                     </div>
                   ))}
                 </dl>
-                {(dry.data.summary.invalid_email > 0 || dry.data.summary.closed_stage > 0 || dry.data.summary.not_found > 0) && (
+                {(dry.data.summary.already_received > 0 || dry.data.summary.invalid_email > 0 || dry.data.summary.closed_stage > 0 || dry.data.summary.not_found > 0) && (
                   <p className="text-xs text-muted-foreground">
-                    Also skipped: {num(dry.data.summary.invalid_email)} invalid email, {num(dry.data.summary.closed_stage)} closed stage
+                    Also skipped: {dry.data.summary.already_received ? `${num(dry.data.summary.already_received)} already got this email from another campaign, ` : ""}
+                    {num(dry.data.summary.invalid_email)} invalid email, {num(dry.data.summary.closed_stage)} closed stage
                     {dry.data.summary.not_found ? `, ${num(dry.data.summary.not_found)} not found` : ""}.
                   </p>
                 )}

@@ -16,13 +16,15 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Campaign, CampaignContact, ScheduledMessage, SentMessage
+from app.models import Campaign, CampaignContact, ScheduledMessage, SentMessage, SequenceStep
 from app.services.scheduling import add_delay, business_days_ago
 
 DEFAULT_DAYS = 3  # business days; the column's default, and the window the send dialog reports when the cooldown is off
 WEEKDAYS = {0, 1, 2, 3, 4}
 IN_FLIGHT_RECHECK = timedelta(minutes=15)
 RUNNING = ("active", "scheduled")
+# stop_reason of a prospect taken out because another campaign already sent them the same email
+ALREADY_RECEIVED = "already_received"
 
 
 @dataclass
@@ -64,6 +66,24 @@ def recent_other_sends(db: Session, campaign_id: uuid.UUID, contact_ids: list[uu
         .distinct(SentMessage.contact_id)
     ).all()
     return {r.contact_id: RecentSend(r.sent_at, r.campaign_id, r.name) for r in rows}
+
+
+def already_received(db: Session, campaign_id: uuid.UUID, contact_ids: list[uuid.UUID], step: SequenceStep
+                     ) -> set[uuid.UUID]:
+    """Prospects another campaign already sent this exact email to (same subject and body as ``step``).
+
+    Several campaigns share the same emails (one per state, say), and a prospect can be in more than one of them: the
+    cooldown only spaces the emails out, so without this check the same email would arrive again a few days later."""
+    if not contact_ids:
+        return set()
+    return set(db.scalars(
+        select(SentMessage.contact_id).distinct()
+        .join(ScheduledMessage, ScheduledMessage.id == SentMessage.scheduled_message_id)
+        .join(SequenceStep, SequenceStep.id == ScheduledMessage.sequence_step_id)
+        .where(SentMessage.contact_id.in_(contact_ids), SentMessage.kind == "sequence",
+               SentMessage.campaign_id.is_not(None), SentMessage.campaign_id != campaign_id,
+               SequenceStep.subject == step.subject, SequenceStep.body == step.body)
+    ))
 
 
 def other_send_in_flight(db: Session, campaign_id: uuid.UUID, contact_id: uuid.UUID) -> bool:

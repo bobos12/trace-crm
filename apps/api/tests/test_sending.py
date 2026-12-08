@@ -413,6 +413,10 @@ def _from(db, to_email: str) -> list[str]:
                            .order_by(SentMessage.sent_at)))
 
 
+# a different email from STEPS[:1]: the same email is never sent to a prospect twice
+FOLLOW_UP = [{"subject": "Did you see this, {{first_name}}?", "body": "Hi {{first_name}}, one more idea for {{company_name}}."}]
+
+
 def _first_campaign_from_second_mailbox(client, db, lead_ids, **mailbox):
     """Mailbox A (rotation would prefer it: the most room) and mailbox B, which already emailed ``lead_ids``."""
     a = setup_mailbox(client, db, daily_limit=200)
@@ -425,7 +429,7 @@ def _first_campaign_from_second_mailbox(client, db, lead_ids, **mailbox):
 def test_new_campaign_uses_the_mailbox_that_emailed_them_before(client, db, outbox, compliance):
     known, new = make_contacts(client, "known@acmebail.com", "new@acmebail.com")
     a, b = _first_campaign_from_second_mailbox(client, db, [known])
-    cid = setup_campaign(client, a, [known, new], steps=STEPS[:1], name="Follow-up", start=False,
+    cid = setup_campaign(client, a, [known, new], steps=FOLLOW_UP, name="Follow-up", start=False,
                          cross_campaign_cooldown_days=0)
     assert client.patch(f"/api/campaigns/{cid}", json={"mailbox_ids": [a, b]}).status_code == 200
     assert client.post(f"/api/campaigns/{cid}/start").status_code == 200
@@ -438,7 +442,7 @@ def test_new_campaign_uses_the_mailbox_that_emailed_them_before(client, db, outb
 def test_same_mailbox_waits_for_room_instead_of_switching(client, db, outbox, compliance):
     [known] = make_contacts(client, "known@acmebail.com")
     a, b = _first_campaign_from_second_mailbox(client, db, [known], daily_limit=1)  # B is now full for today
-    cid = setup_campaign(client, a, [known], steps=STEPS[:1], name="Follow-up", start=False,
+    cid = setup_campaign(client, a, [known], steps=FOLLOW_UP, name="Follow-up", start=False,
                          cross_campaign_cooldown_days=0)
     assert client.patch(f"/api/campaigns/{cid}", json={"mailbox_ids": [a, b]}).status_code == 200
     assert client.post(f"/api/campaigns/{cid}/start").status_code == 200
@@ -453,7 +457,7 @@ def test_previous_mailbox_that_cannot_send_falls_back_to_rotation(client, db, ou
     a, b = _first_campaign_from_second_mailbox(client, db, [known])
     db.execute(EmailAccount.__table__.update().where(EmailAccount.id == uuid.UUID(b)).values(status="error"))
     db.commit()
-    cid = setup_campaign(client, a, [known], steps=STEPS[:1], name="Follow-up", start=False,
+    cid = setup_campaign(client, a, [known], steps=FOLLOW_UP, name="Follow-up", start=False,
                          cross_campaign_cooldown_days=0)
     assert client.patch(f"/api/campaigns/{cid}", json={"mailbox_ids": [a, b]}).status_code == 200
     assert client.post(f"/api/campaigns/{cid}/start").status_code == 200

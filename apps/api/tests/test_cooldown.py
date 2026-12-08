@@ -11,6 +11,8 @@ from app.services.scheduling import add_delay, business_days_ago
 from tests.test_sending import make_contacts, outbox, setup_campaign, setup_mailbox  # noqa: F401 (fixture)
 
 ONE_STEP = [{"subject": "Hi {{first_name}}", "body": "Hi {{first_name}}, are you taking new clients?"}]
+# a different email: the same one is never sent twice (see test_same_email_is_never_sent_twice)
+OTHER_STEP = [{"subject": "Quick one, {{first_name}}", "body": "Hi {{first_name}}, who answers your phone at 2 AM?"}]
 
 
 def _sent_to(db, email: str) -> int:
@@ -23,7 +25,7 @@ def test_second_campaign_waits_out_the_cooldown(client, db, outbox, compliance):
     setup_campaign(client, mid, [shared, only_a], steps=ONE_STEP, name="List one")
     assert sending.send_due() == {"sent": 2}
 
-    b = setup_campaign(client, mid, [shared, only_b], steps=ONE_STEP, name="List two")
+    b = setup_campaign(client, mid, [shared, only_b], steps=OTHER_STEP, name="List two")
     assert sending.send_due() == {"sent": 1, "deferred": 1}
     db.expire_all()
     assert _sent_to(db, "shared@acmebail.com") == 1 and _sent_to(db, "b@acmebail.com") == 1
@@ -50,7 +52,7 @@ def test_two_campaigns_starting_together_send_one_email(client, db, outbox, comp
     mid = setup_mailbox(client, db)
     [shared] = make_contacts(client, "shared@acmebail.com")
     setup_campaign(client, mid, [shared], steps=ONE_STEP, name="List one")
-    setup_campaign(client, mid, [shared], steps=ONE_STEP, name="List two")
+    setup_campaign(client, mid, [shared], steps=OTHER_STEP, name="List two")
     assert sending.send_due() == {"sent": 1, "deferred": 1}
     db.expire_all()
     assert _sent_to(db, "shared@acmebail.com") == 1
@@ -60,7 +62,7 @@ def test_cooldown_off_allows_both(client, db, outbox, compliance):  # noqa: F811
     mid = setup_mailbox(client, db)
     [shared] = make_contacts(client, "shared@acmebail.com")
     setup_campaign(client, mid, [shared], steps=ONE_STEP, name="List one", cross_campaign_cooldown_days=0)
-    setup_campaign(client, mid, [shared], steps=ONE_STEP, name="List two", cross_campaign_cooldown_days=0)
+    setup_campaign(client, mid, [shared], steps=OTHER_STEP, name="List two", cross_campaign_cooldown_days=0)
     assert sending.send_due() == {"sent": 2}
 
 
@@ -87,13 +89,13 @@ def test_send_dialog_and_enroll_preview_show_the_overlap(client, db, outbox, com
                .values(next_send_at=utcnow() + timedelta(days=1)))
     db.commit()
 
-    cid = setup_campaign(client, mid, [emailed, running, fresh], steps=ONE_STEP, name="List two", start=False)
+    cid = setup_campaign(client, mid, [emailed, running, fresh], steps=OTHER_STEP, name="List two", start=False)
     s = client.get(f"/api/campaigns/{cid}/recipients-summary").json()
     assert s["eligible"] == 3 and s["recently_contacted"] == 1 and s["in_other_campaigns"] == 1
     assert s["cooldown_days"] == 3
 
     draft = client.post("/api/campaigns", json={"name": "Draft", "mailbox_ids": [mid]}).json()["id"]
-    client.put(f"/api/campaigns/{draft}/steps", json={"steps": ONE_STEP})
+    client.put(f"/api/campaigns/{draft}/steps", json={"steps": OTHER_STEP})
     r = client.post(f"/api/campaigns/{draft}/contacts", json={"contact_ids": [emailed, running, fresh], "dry_run": True})
     assert r.status_code == 200, r.text
     body = r.json()
@@ -104,6 +106,49 @@ def test_send_dialog_and_enroll_preview_show_the_overlap(client, db, outbox, com
     assert notes["emailed@acmebail.com"]["kind"] == "recently_contacted"
     assert notes["emailed@acmebail.com"]["message"].startswith("Emailed by “List one” on ")
     assert notes["running@acmebail.com"]["message"] == "Also in “Later list”: emails stay 3 business days apart"
+
+
+def test_same_email_is_never_sent_twice(client, db, outbox, compliance):  # noqa: F811
+    """Two campaigns with the same email (one per state, say) and a prospect in both: they get it once."""
+    mid = setup_mailbox(client, db)
+    [shared] = make_contacts(client, "shared@acmebail.com")
+    # both take the prospect before either has emailed them (as happened in production); with no cooldown in the
+    # way, only the duplicate check stops the second email
+    setup_campaign(client, mid, [shared], steps=ONE_STEP, name="Mix State", cross_campaign_cooldown_days=0)
+    setup_campaign(client, mid, [shared], steps=ONE_STEP, name="Missouri", cross_campaign_cooldown_days=0)
+    assert sending.send_due() == {"sent": 1, "already_received": 1}
+    db.expire_all()
+    assert _sent_to(db, "shared@acmebail.com") == 1
+    cc = db.scalar(select(CampaignContact).where(CampaignContact.contact_id == shared,
+                                                 CampaignContact.status == "removed"))
+    assert (cc.status, cc.stop_reason, cc.next_send_at) == ("removed", "already_received", None)
+    sm = db.scalar(select(ScheduledMessage).where(ScheduledMessage.campaign_contact_id == cc.id))
+    assert sm.status == "cancelled" and "already received" in sm.last_error
+    # nothing left to send, so the campaign closes
+    from app.workers import engine
+    engine.complete_finished()
+    assert client.get(f"/api/campaigns/{cc.campaign_id}").json()["status"] == "completed"
+
+
+
+def test_enrolling_skips_prospects_who_already_got_the_email(client, db, outbox, compliance):  # noqa: F811
+    mid = setup_mailbox(client, db)
+    emailed, fresh = make_contacts(client, "emailed@acmebail.com", "new@acmebail.com")
+    setup_campaign(client, mid, [emailed], steps=ONE_STEP, name="Mix State")
+    assert sending.send_due() == {"sent": 1}
+
+    same = client.post("/api/campaigns", json={"name": "Missouri", "mailbox_ids": [mid]}).json()["id"]
+    client.put(f"/api/campaigns/{same}/steps", json={"steps": ONE_STEP})
+    dry = client.post(f"/api/campaigns/{same}/contacts", json={"contact_ids": [emailed, fresh], "dry_run": True}).json()
+    assert dry["summary"]["ready"] == 1 and dry["summary"]["already_received"] == 1
+    assert {r["email"]: r["status"] for r in dry["leads"]}["emailed@acmebail.com"] == "already_received"
+    r = client.post(f"/api/campaigns/{same}/contacts", json={"contact_ids": [emailed, fresh]}).json()
+    assert r["enrolled"] == 1 and r["skipped_already_received"] == 1
+
+    # a campaign with a different email still takes them (and spaces it out with the cooldown)
+    other = client.post("/api/campaigns", json={"name": "Engaged", "mailbox_ids": [mid]}).json()["id"]
+    client.put(f"/api/campaigns/{other}/steps", json={"steps": OTHER_STEP})
+    assert client.post(f"/api/campaigns/{other}/contacts", json={"contact_ids": [emailed]}).json()["enrolled"] == 1
 
 
 def test_cooldown_setting_round_trips_and_copies(client, db):
@@ -119,7 +164,7 @@ def test_prospect_outreach_history(client, db, outbox, compliance):  # noqa: F81
     mid = setup_mailbox(client, db)
     [lead] = make_contacts(client, "owner@acmebail.com")
     setup_campaign(client, mid, [lead], steps=ONE_STEP, name="List one", cross_campaign_cooldown_days=0)
-    setup_campaign(client, mid, [lead], steps=ONE_STEP, name="List two", cross_campaign_cooldown_days=0)
+    setup_campaign(client, mid, [lead], steps=OTHER_STEP, name="List two", cross_campaign_cooldown_days=0)
     assert sending.send_due() == {"sent": 2}
 
     h = client.get(f"/api/contacts/{lead}/outreach").json()

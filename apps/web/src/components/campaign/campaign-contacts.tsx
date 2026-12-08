@@ -55,7 +55,11 @@ function followUpStatus(r: CampaignLead, c: Campaign) {
     case "stopped":
       return r.stop_reason === "stopped_by_user" ? "Follow-ups stopped by you" : `Stopped${r.stop_reason ? ` (${humanize(r.stop_reason)})` : ""}`;
     case "removed":
-      return r.stop_reason === "missing_data" ? "Waiting for a name or company: joins once it’s filled in" : "Removed from campaign";
+      return r.stop_reason === "missing_data"
+        ? "Waiting for a name or company: joins once it’s filled in"
+        : r.stop_reason === "already_received"
+          ? "Removed: already got this email from another campaign"
+          : "Removed from campaign";
     default:
       return humanize(r.stop_reason ?? r.status);
   }
