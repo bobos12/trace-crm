@@ -18,7 +18,7 @@ import { api, errorMessage } from "@/lib/api";
 import { dateTime, fullName, humanize, num, relTime } from "@/lib/format";
 import type { Campaign, EmailAccount, PreviewResult, Step, StepAudience, Template } from "@/lib/types";
 
-const blankFollowUp = (): Step => ({ delay_days: 3, business_days: true, subject: "", body: "", reply_in_thread: true, name: null, status: "draft", send_at: null });
+const blankFollowUp = (): Step => ({ delay_days: 3, business_days: true, subject: "", body: "", reply_in_thread: true, name: null, status: "active", send_at: null });
 
 /** ISO ⇄ the value a datetime-local input wants (local time, no zone). */
 const toLocalInput = (iso: string | null | undefined) =>
