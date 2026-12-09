@@ -835,6 +835,13 @@ export type EngagedProspect = {
   /** the emails they clicked, most clicked first */
   clicked_emails: ClickedEmail[];
   owner: { id: string; name: string } | null; open_tasks: number; hidden_at: string | null;
+  /** their Opportunities column, when they're on the board */
+  opportunity: { stage: string; color: string; lead_status: string | null } | null;
+};
+
+/** What one click on Interested / Not interested changed, for Undo. */
+export type QuickMarkResult = {
+  added: boolean; previous: { on_board: boolean; stage_id: string | null; lead_status: string | null };
 };
 
 export type ClickedEmail = {

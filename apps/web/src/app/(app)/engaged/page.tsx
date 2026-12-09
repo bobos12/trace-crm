@@ -3,7 +3,7 @@
 import * as React from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Eye, EyeOff, Flame, ListPlus, NotebookPen, PhoneCall, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Flame, ListPlus, NotebookPen, PhoneCall, Search, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,7 +16,7 @@ import { OpportunityPanel, type PanelTab } from "@/components/opportunities/oppo
 import { api, errorMessage } from "@/lib/api";
 import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Campaign, ClickedEmail, EngagedPage, EngagedProspect, EngagementLevel, Stage } from "@/lib/types";
+import type { Campaign, ClickedEmail, EngagedPage, EngagedProspect, EngagementLevel, QuickMarkResult, Stage } from "@/lib/types";
 
 const PAGE_SIZE = 50;
 const OUTCOMES: [string, string][] = [
@@ -24,11 +24,31 @@ const OUTCOMES: [string, string][] = [
   ["no_reply", "Clicked or visited, no reply"], ["no_application_no_reply", "Clicked or visited, no application or reply"],
   ["completed", "Completed an application"], ["replied", "Replied"],
 ];
-const SORTS: [string, string][] = [
-  ["last_engagement", "Most recent engagement"], ["demo_clicks", "Demo clicks"], ["demo_visits", "Demo visits"],
-  ["demo_completed", "Completed demo applications"], ["watched_video", "Watched the video"], ["replies", "Replies"],
-  ["clicks", "All clicks"],
-];
+type SortKey = "name" | "level" | "demo_clicks" | "demo_visits" | "demo_completed" | "watched_video" | "replies" | "last_engagement";
+type Sort = { key: SortKey; order: "asc" | "desc" };
+
+/** A column header you click to sort by it; clicking again flips the order. Names start A→Z, numbers and dates
+ * biggest/newest first. Anyone who asked for a call back stays on top either way. */
+function SortHead({ label, k, sort, onSort, className, title }: {
+  label: string; k: SortKey; sort: Sort; onSort: (s: Sort) => void; className?: string; title?: string;
+}) {
+  const active = sort.key === k;
+  return (
+    <TableHead className={className} title={title} aria-sort={active ? (sort.order === "asc" ? "ascending" : "descending") : undefined}>
+      <button type="button" className={cn("inline-flex items-center gap-1 hover:text-foreground", active && "text-foreground")}
+        onClick={() => onSort({ key: k, order: active ? (sort.order === "asc" ? "desc" : "asc") : k === "name" ? "asc" : "desc" })}>
+        {label}
+        {active && (sort.order === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+      </button>
+    </TableHead>
+  );
+}
+
+const MARKS = {
+  interested: { label: "Interested", icon: ThumbsUp, on: "bg-signal/15 text-signal hover:bg-signal/25" },
+  not_interested: { label: "Not interested", icon: ThumbsDown, on: "bg-destructive/15 text-destructive hover:bg-destructive/25" },
+} as const;
+type Mark = keyof typeof MARKS;
 
 function Count({ n, strong }: { n: number; strong?: boolean }) {
   return <span className={cn("tabular-nums", n === 0 ? "text-muted-foreground" : strong && "font-semibold text-signal")}>{num(n)}</span>;
@@ -63,14 +83,14 @@ export default function EngagedProspectsPage() {
   const [outcome, setOutcome] = React.useState("");
   const [campaign, setCampaign] = React.useState("");
   const [owner, setOwner] = React.useState("");
-  const [sort, setSort] = React.useState("last_engagement");
+  const [sort, setSort] = React.useState<Sort>({ key: "last_engagement", order: "desc" });
   const [page, setPage] = React.useState(1);
   const [panel, setPanel] = React.useState<{ id: string; tab: PanelTab } | null>(null);
   React.useEffect(() => {
     const t = setTimeout(() => setQ(search.trim()), 300);
     return () => clearTimeout(t);
   }, [search]);
-  const resetKey = [q, level, campaign, owner, sort, showHidden, outcome].join("|");
+  const resetKey = [q, level, campaign, owner, sort.key, sort.order, showHidden, outcome].join("|");
   const [prevKey, setPrevKey] = React.useState(resetKey);
   if (prevKey !== resetKey) {
     setPrevKey(resetKey);
@@ -82,7 +102,7 @@ export default function EngagedProspectsPage() {
   const list = useQuery({
     queryKey: ["engaged", resetKey, page],
     queryFn: () => api<EngagedPage>("/api/tracking/engaged", {
-      query: { q, level, campaign_id: campaign, owner, sort, page, page_size: PAGE_SIZE, hidden: showHidden || undefined, outcome },
+      query: { q, level, campaign_id: campaign, owner, sort: sort.key, order: sort.order, page, page_size: PAGE_SIZE, hidden: showHidden || undefined, outcome },
     }),
     placeholderData: keepPreviousData,
   });
@@ -111,6 +131,31 @@ export default function EngagedProspectsPage() {
       } else {
         toast.success(`${who} is back on the list`);
       }
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["engaged"] });
+    qc.invalidateQueries({ queryKey: ["opportunities"] });
+  };
+  // one click: into Opportunities (or move their card) as Interested / Not interested, with Undo
+  const undoMark = useMutation({
+    mutationFn: ({ p, previous }: { p: EngagedProspect; previous: QuickMarkResult["previous"] }) =>
+      api(`/api/tracking/engaged/${p.contact_id}/opportunity/undo`, { method: "POST", body: previous }),
+    onSuccess: (_d, { p }) => { refresh(); toast.success(`${p.name || p.email} put back`); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const mark = useMutation({
+    mutationFn: ({ p, status }: { p: EngagedProspect; status: Mark }) =>
+      api<QuickMarkResult>(`/api/tracking/engaged/${p.contact_id}/opportunity`, { method: "POST", body: { lead_status: status } }),
+    onSuccess: (r, { p, status }) => {
+      refresh();
+      const who = p.name || p.email;
+      toast.success(r.added ? `${who} added to Opportunities as ${MARKS[status].label}` : `${who} moved to ${MARKS[status].label}`, {
+        description: status === "not_interested" ? "Their campaigns are stopped (Undo won't restart them)." : undefined,
+        action: { label: "Undo", onClick: () => undoMark.mutate({ p, previous: r.previous }) },
+      });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -167,9 +212,6 @@ export default function EngagedProspectsPage() {
           <option value="unassigned">Unassigned</option>
           {(team.data ?? []).filter((m) => m.is_active).map((m) => <option key={m.id} value={m.id}>{memberName(m)}</option>)}
         </NativeSelect>
-        <NativeSelect aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>
-          {SORTS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-        </NativeSelect>
       </div>
 
       {list.isError ? (
@@ -186,17 +228,18 @@ export default function EngagedProspectsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Prospect</TableHead>
-                  <TableHead>Level</TableHead>
-                  <TableHead className="text-right">Demo clicks</TableHead>
-                  <TableHead className="hidden sm:table-cell text-right">Demo visits</TableHead>
-                  <TableHead className="text-right">Completed</TableHead>
-                  <TableHead className="hidden sm:table-cell text-right" title="Watched at least half of the demo video">Watched video</TableHead>
-                  <TableHead className="hidden md:table-cell text-right">Replies</TableHead>
-                  <TableHead className="hidden lg:table-cell">Latest engagement</TableHead>
+                  <SortHead label="Prospect" k="name" sort={sort} onSort={setSort} />
+                  <SortHead label="Level" k="level" sort={sort} onSort={setSort} />
+                  <SortHead label="Demo clicks" k="demo_clicks" sort={sort} onSort={setSort} className="text-right" />
+                  <SortHead label="Demo visits" k="demo_visits" sort={sort} onSort={setSort} className="hidden sm:table-cell text-right" />
+                  <SortHead label="Completed" k="demo_completed" sort={sort} onSort={setSort} className="text-right" />
+                  <SortHead label="Watched video" k="watched_video" sort={sort} onSort={setSort} className="hidden sm:table-cell text-right"
+                    title="Watched at least half of the demo video" />
+                  <SortHead label="Replies" k="replies" sort={sort} onSort={setSort} className="hidden md:table-cell text-right" />
+                  <SortHead label="Latest engagement" k="last_engagement" sort={sort} onSort={setSort} className="hidden lg:table-cell" />
                   <TableHead className="hidden xl:table-cell" title="The email they clicked and the mailbox that sent it (hover for all)">Clicked email</TableHead>
                   <TableHead className="hidden md:table-cell">Assigned to</TableHead>
-                  <TableHead className="w-28"><span className="sr-only">Actions</span></TableHead>
+                  <TableHead className="w-44"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className={list.isPlaceholderData ? "opacity-60" : undefined}>
@@ -211,6 +254,13 @@ export default function EngagedProspectsPage() {
                         <div className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-signal/15 px-2 py-0.5 text-xs font-medium text-signal"
                           title={`Asked for a call back ${etTime(p.callback_requested_at)}`}>
                           <PhoneCall className="size-3" aria-hidden /> Call back requested
+                        </div>
+                      )}
+                      {p.opportunity && (
+                        <div className="mt-0.5 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs"
+                          title="On the Opportunities board">
+                          <span className="size-2 rounded-full" style={{ backgroundColor: p.opportunity.color }} aria-hidden />
+                          Opportunity · {p.opportunity.stage}
                         </div>
                       )}
                     </TableCell>
@@ -233,6 +283,20 @@ export default function EngagedProspectsPage() {
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-0.5">
+                        {canWrite && (Object.keys(MARKS) as Mark[]).map((status) => {
+                          const m = MARKS[status];
+                          const current = p.opportunity?.lead_status === status;
+                          const Icon = m.icon;
+                          return (
+                            <Button key={status} variant="ghost" size="icon-sm" disabled={current || mark.isPending}
+                              aria-pressed={current} aria-label={`${m.label}: ${p.name || p.email}`}
+                              title={current ? `In Opportunities as ${m.label}` : `${m.label}: add to Opportunities in one click`}
+                              className={cn(current && m.on, current && "disabled:opacity-100")}
+                              onClick={() => mark.mutate({ p, status })}>
+                              <Icon />
+                            </Button>
+                          );
+                        })}
                         <Button variant="ghost" size="icon-sm" aria-label={`Follow-up task for ${p.name || p.email}`} title="Tasks" onClick={() => open(p, "tasks")}>
                           <ListPlus />{p.open_tasks > 0 && <span className="sr-only">{p.open_tasks} open</span>}
                         </Button>

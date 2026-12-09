@@ -399,6 +399,57 @@ def create_opportunity(db: Session, data: dict, stage: PipelineStage | None, use
     return contact, reused
 
 
+QUICK_STATUSES = {"interested": "Interested", "not_interested": "Not interested"}
+
+
+def quick_mark(db: Session, contact: Contact, lead_status: str, user: User) -> dict:
+    """One click from Engaged Prospects: put the person on the board (or move their card) into the stage linked to
+    ``lead_status``. Keeps whoever they're assigned to (unassigned → the person clicking). Returns what it was
+    before, for :func:`undo_quick_mark`."""
+    if lead_status not in QUICK_STATUSES:
+        raise StageError("Choose Interested or Not interested")
+    stage = next((s for s in stages(db) if s.lead_status == lead_status), None)
+    if stage is None:
+        raise StageError(f"No Opportunities stage is linked to “{QUICK_STATUSES[lead_status]}”. "
+                         "Link one under Opportunities → Manage stages.")
+    opp = get_opportunity(db, contact.id)
+    ensure_can_edit(user, opp)
+    on_board = bool(opp and opp.on_board)
+    previous = {"on_board": on_board, "stage_id": str(stage_of(db, contact, opp).id) if on_board else None,
+                "lead_status": contact.lead_status}
+    if on_board:
+        move(db, contact, stage, user)
+        touch(opp, user)
+    else:
+        if not permissions.has(user, "opportunities.create"):
+            raise NotAllowed("You don't have permission to add opportunities")
+        owner = db.get(User, opp.owner_id) if opp and opp.owner_id else user
+        create_opportunity(db, {"email": contact.email}, stage, user, owner, owner_given=True)
+    return previous
+
+
+def undo_quick_mark(db: Session, contact: Contact, previous: dict, user: User) -> None:
+    """Put things back as :func:`quick_mark` found them. Campaigns stopped by Not interested stay stopped."""
+    opp = get_opportunity(db, contact.id)
+    ensure_can_edit(user, opp)
+    stage_id = previous.get("stage_id")
+    if stage_id:
+        stage = db.get(PipelineStage, uuid.UUID(str(stage_id)))
+        if stage is None:
+            raise StageError("That stage no longer exists")
+        move(db, contact, stage, user)
+    elif opp is not None and opp.on_board:
+        remove_from_board(db, contact, user)
+    old = previous.get("lead_status")
+    if old in LEAD_STATUSES and contact.lead_status != old:
+        log_activity(db, contact.id, "stage_change", "Status restored (undo)", user, old=contact.lead_status, new=old,
+                     reason="undo")
+        contact.lead_status = old
+    if opp is not None:
+        touch(opp, user)
+    db.flush()
+
+
 def remove_from_board(db: Session, contact: Contact, user: User | None) -> None:
     """Take an opportunity off the board. The person, their tasks, notes and history are all kept."""
     opp = db.scalar(select(CrmOpportunity).where(CrmOpportunity.contact_id == contact.id))

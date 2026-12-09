@@ -12,6 +12,8 @@ Signed in:
 * ``GET /api/tracking/engaged``                     Engaged Prospects (opportunities permission); ``hidden=true``
                                                     lists the hidden ones
 * ``POST|DELETE /api/tracking/engaged/<id>/hidden`` hide a prospect until they engage again / show them again
+* ``POST /api/tracking/engaged/<id>/opportunity``   one click: into Opportunities as Interested / Not interested
+  (``…/opportunity/undo`` puts it back)
 * ``GET /api/tracking/contacts/<id>/timeline``      a prospect's engagement history; ``raw=true`` adds every event
 * ``GET /api/tracking/site``                        website webhook: address, status, unmatched visitors (secret: admins)
 """
@@ -25,6 +27,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -34,7 +37,8 @@ from app.core.config import get_settings
 from app.core.db import SessionLocal, get_db
 from app.core.security import load_session
 from app.models import Contact, TrackedLink, User
-from app.services import engagement, site_tracking, tracking
+from app.models.base import utcnow
+from app.services import engagement, opportunities, site_tracking, tracking
 
 logger = logging.getLogger("app.tracking")
 
@@ -199,11 +203,12 @@ def email_tracking(campaign_id: uuid.UUID | None = None, q: str | None = Query(N
 def engaged_prospects(campaign_id: uuid.UUID | None = None, level: str | None = Query(None, pattern="^(high|medium|low)$"),
                       owner: str | None = Query(None, max_length=40), q: str | None = Query(None, max_length=200),
                       sort: str = Query("last_engagement", pattern=f"^({'|'.join(engagement.SORTS)})$"),
+                      order: str = Query("desc", pattern="^(asc|desc)$"),
                       page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200), hidden: bool = False,
                       outcome: str | None = Query(None, pattern=f"^({'|'.join(engagement.OUTCOMES)})$"),
                       user: User = Depends(require_perm("opportunities.view")), db: Session = Depends(get_db)):
     out = engagement.engaged(db, campaign_id=campaign_id, level=level, owner=owner, me=user, q=q, sort=sort,
-                             page=page, page_size=page_size, hidden=hidden, outcome=outcome)
+                             order=order, page=page, page_size=page_size, hidden=hidden, outcome=outcome)
     out["settings"] = _public_settings(db)
     return out
 
@@ -232,6 +237,55 @@ def unhide_engaged(contact_id: uuid.UUID, request: Request,
     _engaged_contact(db, contact_id)
     engagement.unhide(db, contact_id)
     audit(db, user, "engaged.unhide", "contact", contact_id, request)
+    db.commit()
+    return Response(status_code=204)
+
+
+class QuickMarkIn(BaseModel):
+    lead_status: str = Field(pattern="^(interested|not_interested)$")
+
+
+class QuickUndoIn(BaseModel):
+    on_board: bool
+    stage_id: uuid.UUID | None = None
+    lead_status: str | None = Field(default=None, max_length=30)
+
+
+@router.post("/engaged/{contact_id}/opportunity")
+def quick_mark(contact_id: uuid.UUID, body: QuickMarkIn, request: Request,
+               user: User = Depends(require_perm("opportunities.edit_own")), db: Session = Depends(get_db)):
+    """One click: add to Opportunities (or move the card) as Interested / Not interested. Returns the state before,
+    which ``…/opportunity/undo`` takes back."""
+    c = _engaged_contact(db, contact_id)
+    try:
+        previous = opportunities.quick_mark(db, c, body.lead_status, user)
+    except opportunities.NotAllowed as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
+    except opportunities.StageError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    c.updated_at = utcnow()
+    audit(db, user, "engaged.quick_mark", "contact", contact_id, request, lead_status=body.lead_status,
+          added=not previous["on_board"])
+    db.commit()
+    return {"previous": previous, "added": not previous["on_board"]}
+
+
+@router.post("/engaged/{contact_id}/opportunity/undo", status_code=204)
+def undo_quick_mark(contact_id: uuid.UUID, body: QuickUndoIn, request: Request,
+                    user: User = Depends(require_perm("opportunities.edit_own")), db: Session = Depends(get_db)):
+    c = _engaged_contact(db, contact_id)
+    try:
+        opportunities.undo_quick_mark(db, c, body.model_dump(), user)
+    except opportunities.NotAllowed as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
+    except opportunities.StageError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from exc
+    c.updated_at = utcnow()
+    audit(db, user, "engaged.quick_mark_undo", "contact", contact_id, request)
     db.commit()
     return Response(status_code=204)
 

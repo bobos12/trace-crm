@@ -30,6 +30,7 @@ from app.models import (
     DemoSession,
     EmailEvent,
     EngagedHidden,
+    PipelineStage,
     ReceivedMessage,
     SentMessage,
     SequenceStep,
@@ -330,7 +331,8 @@ def _engaged_query(campaign_id: uuid.UUID | None):
             visits.label("demo_visits"), interactions.label("demo_interactions"),
             completed.label("demo_completed"), n(web.c.watched).label("watched_video"), n(rep.c.replies).label("replies"),
             web.c.callback_at.label("callback_at"), last.label("last_engagement_at"), level.label("level"),
-            CrmOpportunity.owner_id, cast(open_tasks, Integer).label("open_tasks"),
+            CrmOpportunity.owner_id, CrmOpportunity.on_board.label("on_board"), CrmOpportunity.stage_id.label("stage_id"),
+            cast(open_tasks, Integer).label("open_tasks"),
             EngagedHidden.hidden_at.label("hidden_at"), arrived.label("arrived_at"),
         )
         .select_from(ids)
@@ -394,12 +396,13 @@ def _hidden(last):
     return and_(EngagedHidden.hidden_at.is_not(None), or_(last.is_(None), last <= EngagedHidden.hidden_at))
 
 
-SORTS = ("last_engagement", "demo_clicks", "demo_visits", "demo_completed", "watched_video", "replies", "clicks")
+SORTS = ("last_engagement", "demo_clicks", "demo_visits", "demo_completed", "watched_video", "replies", "clicks",
+         "name", "level")
 
 
 def engaged(db: Session, *, campaign_id: uuid.UUID | None = None, level: str | None = None,
             owner: str | None = None, me: User | None = None, q: str | None = None, sort: str = "last_engagement",
-            page: int = 1, page_size: int = 50, hidden: bool = False, outcome: str | None = None) -> dict:
+            order: str = "desc", page: int = 1, page_size: int = 50, hidden: bool = False, outcome: str | None = None) -> dict:
     stmt, level_expr, last = _engaged_query(campaign_id)
     if outcome:
         stmt = _with_outcome(stmt, outcome)
@@ -425,15 +428,25 @@ def engaged(db: Session, *, campaign_id: uuid.UUID | None = None, level: str | N
     total = db.scalar(select(func.count()).select_from(sub)) or 0
     counts = dict(db.execute(select(sub.c.level, func.count()).group_by(sub.c.level)).all())
     key = sort if sort in SORTS else "last_engagement"
-    col = sub.c.last_engagement_at if key == "last_engagement" else sub.c[key]
+    if key == "last_engagement":
+        col = sub.c.last_engagement_at
+    elif key == "name":
+        full = func.trim(func.concat(sub.c.first_name, " ", sub.c.last_name))
+        col = func.lower(func.coalesce(func.nullif(full, ""), sub.c.email))
+    elif key == "level":
+        col = case((sub.c.level == "high", 3), (sub.c.level == "medium", 2), else_=1)
+    else:
+        col = sub.c[key]
+    by = col.asc().nulls_last() if order == "asc" else col.desc().nulls_last()
     # a prospect who asked for a call back is always first, whatever the sort
-    rows = db.execute(select(sub).order_by(sub.c.callback_at.desc().nulls_last(), col.desc().nulls_last(),
+    rows = db.execute(select(sub).order_by(sub.c.callback_at.desc().nulls_last(), by,
                                            sub.c.last_engagement_at.desc().nulls_last())
                       .offset((page - 1) * page_size).limit(page_size)).all()
     owners = {u.id: u.display_name for u in db.scalars(
         select(User).where(User.id.in_({r.owner_id for r in rows if r.owner_id})))} if rows else {}
     campaigns = _campaigns_for(db, [r.id for r in rows])
     clicked = _clicked_emails_for(db, [r.id for r in rows])
+    board = _board_stages(db, rows)
     return {
         "items": [{
             "contact_id": str(r.id), "name": _name(r), "email": r.email, "company": r.company_name,
@@ -444,10 +457,29 @@ def engaged(db: Session, *, campaign_id: uuid.UUID | None = None, level: str | N
             "campaigns": campaigns.get(r.id, []), "clicked_emails": clicked.get(r.id, []),
             "owner": {"id": str(r.owner_id), "name": owners.get(r.owner_id, "Former user")} if r.owner_id else None,
             "open_tasks": r.open_tasks or 0, "hidden_at": _iso(r.hidden_at) if hidden else None,
+            "opportunity": board.get(r.id),
         } for r in rows],
         "total": total, "page": page, "page_size": page_size, "hidden": hidden_count,
         "levels": {lv: counts.get(lv, 0) for lv in LEVELS},
     }
+
+
+def _board_stages(db: Session, rows) -> dict:
+    """The Opportunities column of each prospect already on the board: their card's stage, or the one linked to their
+    lead status (as the board places it)."""
+    if not any(r.on_board for r in rows):
+        return {}
+    stages = list(db.scalars(select(PipelineStage).order_by(PipelineStage.position, PipelineStage.created_at)))
+    if not stages:
+        return {}
+    by_id = {s.id: s for s in stages}
+    out = {}
+    for r in rows:
+        if not r.on_board:
+            continue
+        st = by_id.get(r.stage_id) or next((s for s in stages if s.lead_status == r.lead_status), stages[0])
+        out[r.id] = {"stage": st.name, "color": st.color, "lead_status": st.lead_status}
+    return out
 
 
 def _clicked_emails_for(db: Session, contact_ids: list) -> dict:

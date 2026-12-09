@@ -421,3 +421,58 @@ def test_scanners_and_ordinary_links_do_not_notify(client, db, visitor, outbox, 
     _click(visitor, _links(db, ids["a@one.com"], "demo")[0].token, **{"User-Agent": ""})  # scanner: no user agent
     db.expire_all()
     assert _click_notices(db) == []
+
+
+# --- one-click Interested / Not interested ----------------------------------------------------------
+
+def test_one_click_puts_an_engaged_prospect_on_the_board_and_undo_takes_it_back(client, db, visitor, outbox, compliance):  # noqa: F811
+    from app.models import CampaignContact, Contact, CrmOpportunity
+
+    cid, ids = _send(client, db, ["a@one.com", "b@two.com"])
+    a, b = ids["a@one.com"], ids["b@two.com"]
+    for x in (a, b):
+        _click(visitor, _links(db, x, "link")[0].token)
+    before = db.get(Contact, a).lead_status
+
+    r = client.post(f"/api/tracking/engaged/{a}/opportunity", json={"lead_status": "interested"})
+    assert r.status_code == 200 and r.json()["added"] is True
+    rows = {x["email"]: x for x in client.get("/api/tracking/engaged").json()["items"]}
+    assert rows["a@one.com"]["opportunity"]["lead_status"] == "interested"
+    assert rows["b@two.com"]["opportunity"] is None
+    db.expire_all()
+    assert db.scalar(select(CrmOpportunity.on_board).where(CrmOpportunity.contact_id == a)) is True
+    board = client.get("/api/opportunities/list").json()
+    assert "a@one.com" in json.dumps(board)
+
+    # a second click moves the card; undo goes back to Interested
+    r = client.post(f"/api/tracking/engaged/{a}/opportunity", json={"lead_status": "not_interested"})
+    assert r.status_code == 200 and r.json()["added"] is False
+    assert client.post(f"/api/tracking/engaged/{a}/opportunity/undo", json=r.json()["previous"]).status_code == 204
+    db.expire_all()
+    assert db.get(Contact, a).lead_status == "interested"
+
+    # undoing the first click takes them off the board and restores their status
+    first = {"on_board": False, "stage_id": None, "lead_status": before}
+    assert client.post(f"/api/tracking/engaged/{a}/opportunity/undo", json=first).status_code == 204
+    db.expire_all()
+    assert db.scalar(select(CrmOpportunity.on_board).where(CrmOpportunity.contact_id == a)) is False
+    assert db.get(Contact, a).lead_status == before
+
+    # Not interested stops their campaign
+    assert client.post(f"/api/tracking/engaged/{b}/opportunity", json={"lead_status": "not_interested"}).status_code == 200
+    db.expire_all()
+    cc = db.scalar(select(CampaignContact).where(CampaignContact.contact_id == b, CampaignContact.campaign_id == cid))
+    assert cc.status != "active"
+    assert client.post(f"/api/tracking/engaged/{b}/opportunity", json={"lead_status": "won"}).status_code == 422
+
+
+def test_engaged_columns_sort_both_ways(client, db, visitor, outbox, compliance):  # noqa: F811
+    _, ids = _send(client, db, ["a@one.com", "b@two.com"])
+    _click(visitor, _links(db, ids["a@one.com"], "link")[0].token)
+    for _ in range(2):
+        _click(visitor, _links(db, ids["b@two.com"], "link")[0].token)
+    order = lambda **p: [r["email"] for r in client.get("/api/tracking/engaged", params=p).json()["items"]]  # noqa: E731
+    assert order(sort="clicks") == ["b@two.com", "a@one.com"]
+    assert order(sort="clicks", order="asc") == ["a@one.com", "b@two.com"]
+    assert order(sort="name", order="asc") == list(reversed(order(sort="name", order="desc")))
+    assert client.get("/api/tracking/engaged", params={"order": "sideways"}).status_code == 422
