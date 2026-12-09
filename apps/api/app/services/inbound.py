@@ -74,22 +74,34 @@ def _body(m: EmailMessage) -> tuple[str, str | None]:
     html_part = m.get_body(preferencelist=("html",))
     text = text_part.get_content() if text_part else ""
     html = html_part.get_content() if html_part else None
-    if not text and html:
-        text = re.sub(r"<[^>]+>", " ", html)
+    if not text and html:  # HTML-only mail: drop quoted history (<blockquote>) before flattening, or it reads as new text
+        text = re.sub(r"<blockquote\b.*?</blockquote>", " ", html, flags=re.S | re.I)
+        text = re.sub(r"<br\s*/?>|</(p|div)>", "\n", text, flags=re.I)
+        text = re.sub(r"<[^>]+>", " ", text)
     return text.strip(), html
 
 
+# Our own campaign footer: if quoted history slips past latest_text, its "Not interested? Unsubscribe here" must never
+# read as the prospect's words.
+OWN_FOOTER = re.compile(r"not interested\?\s*unsubscribe here:?", re.I)
+
+
 def latest_text(text: str) -> str:
-    """The new part of a reply: drop quoted history ("On ... wrote:", "> ..." lines)."""
+    """The new part of a reply: drop quoted history ("On ... wrote:", "> ..." lines, "Sent from my iPhone")."""
+    raw = text.splitlines()
     lines = []
-    for line in text.splitlines():
+    for i, line in enumerate(raw):
         s = line.strip()
-        if s.startswith(">") or re.match(r"^On .+ wrote:$", s) or s.startswith("-----Original Message-----"):
+        if s.startswith(">") or s.startswith("-----Original Message-----") or re.match(r"^Sent from my \w+", s, re.I):
+            break
+        # "On <date>, <name> wrote:" — mail apps (iPhone Mail, Outlook) often wrap it across two or three lines
+        if re.match(r"^On\s.*\d", s) and re.search(
+                r"wrote:\s*$", " ".join(x.strip() for x in raw[i:i + 3] if x.strip())[:400]):
             break
         if re.match(r"^From: .+", s) and lines:
             break
         lines.append(line)
-    return "\n".join(lines).strip()
+    return OWN_FOOTER.sub(" ", "\n".join(lines)).strip()
 
 
 def parse(raw: bytes) -> dict:
