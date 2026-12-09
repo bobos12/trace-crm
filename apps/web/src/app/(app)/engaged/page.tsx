@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState, ErrorState, NativeSelect, PageHeader, Pagination } from "@/components/common";
 import { useCanWrite, useMe } from "@/components/app-shell";
 import { OwnerSelect, useTeam, memberName } from "@/components/team";
-import { LEVEL_HELP, LevelBadge, etTime } from "@/components/engagement";
+import { LEVEL_HELP, LevelBadge, TEAM_TZ, teamTime, tzLabel } from "@/components/engagement";
 import { OpportunityPanel, type PanelTab } from "@/components/opportunities/opportunity-panel";
 import { api, errorMessage } from "@/lib/api";
 import { num } from "@/lib/format";
@@ -55,19 +55,19 @@ function Count({ n, strong }: { n: number; strong?: boolean }) {
   return <span className={cn("tabular-nums", n === 0 ? "text-muted-foreground" : strong && "font-semibold text-signal")}>{num(n)}</span>;
 }
 
-const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
-const DAY_YEAR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" });
-const TIME = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: TEAM_TZ, month: "short", day: "numeric" });
+const DAY_YEAR = new Intl.DateTimeFormat("en-US", { timeZone: TEAM_TZ, month: "short", day: "numeric", year: "numeric" });
+const TIME = new Intl.DateTimeFormat("en-US", { timeZone: TEAM_TZ, hour: "numeric", minute: "2-digit" });
 
-/** "Nov 24" over "10:51 AM ET" (the year only when it isn't this year): keeps the column narrow. */
+/** "Nov 24" over "7:51 AM PST" (the year only when it isn't this year): keeps the column narrow. */
 function When({ iso }: { iso: string | null }) {
   if (!iso) return <span className="text-muted-foreground">—</span>;
   const d = new Date(iso);
   const day = (d.getFullYear() === new Date().getFullYear() ? DAY : DAY_YEAR).format(d);
   return (
-    <div title={etTime(iso)} className="leading-tight">
+    <div title={teamTime(iso)} className="leading-tight">
       <div>{day}</div>
-      <div className="text-xs text-muted-foreground">{TIME.format(d)} ET</div>
+      <div className="text-xs text-muted-foreground">{TIME.format(d)} {tzLabel(d)}</div>
     </div>
   );
 }
@@ -80,7 +80,7 @@ function ClickedEmailCell({ p }: { p: EngagedProspect }) {
   if (!top) return <span className="text-muted-foreground">{p.campaigns.map((c) => c.name).join(", ") || "—"}</span>;
   const line = (e: ClickedEmail) =>
     `${e.campaign ?? "No campaign"} · ${emailLabel(e)} “${e.subject}” from ${e.from_email}` +
-    (e.sent_at ? `, sent ${etTime(e.sent_at)}` : "") + ` · ${num(e.clicks)} click${e.clicks === 1 ? "" : "s"}`;
+    (e.sent_at ? `, sent ${teamTime(e.sent_at)}` : "") + ` · ${num(e.clicks)} click${e.clicks === 1 ? "" : "s"}`;
   return (
     <div title={p.clicked_emails.map(line).join("\n")}>
       <div className="truncate text-foreground">{top.campaign ?? "No campaign"} · {emailLabel(top)}</div>
@@ -270,7 +270,7 @@ export default function EngagedProspectsPage() {
                       <div className="truncate text-xs text-muted-foreground">{p.name ? p.email : null}{p.company && ` · ${p.company}`}</div>
                       {p.callback_requested_at && (
                         <div className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-signal/15 px-2 py-0.5 text-xs font-medium text-signal"
-                          title={`Asked for a call back ${etTime(p.callback_requested_at)}`}>
+                          title={`Asked for a call back ${teamTime(p.callback_requested_at)}`}>
                           <PhoneCall className="size-3" aria-hidden /> Call back requested
                         </div>
                       )}

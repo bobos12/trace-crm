@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, ErrorState, NativeSelect, PageHeader, Pagination } from "@/components/common";
-import { etTime } from "@/components/engagement";
+import { teamTime } from "@/components/engagement";
 import { api } from "@/lib/api";
 import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -178,7 +178,7 @@ export default function EmailTrackingPage() {
                         <div className="text-xs text-muted-foreground">{r.step ? `Step ${r.step}` : null}</div>
                       </TableCell>
                       <TableCell className="hidden whitespace-nowrap sm:table-cell">
-                        <div>{etTime(r.sent_at)}</div>
+                        <div>{teamTime(r.sent_at)}</div>
                         <div className={cn("text-xs", r.delivery === "bounced" ? "text-destructive" : "text-muted-foreground")}>
                           {r.delivery === "bounced" ? "Bounced" : "Accepted"}{r.replied_at && " · Replied"}
                         </div>
@@ -208,8 +208,8 @@ export default function EmailTrackingPage() {
                         )}
                       </TableCell>
                       <TableCell className="hidden whitespace-nowrap text-xs xl:table-cell">
-                        {r.first_click_at ? <><div>{etTime(r.first_click_at)}</div>
-                          {r.last_click_at !== r.first_click_at && <div className="text-muted-foreground">{etTime(r.last_click_at)}</div>}</>
+                        {r.first_click_at ? <><div>{teamTime(r.first_click_at)}</div>
+                          {r.last_click_at !== r.first_click_at && <div className="text-muted-foreground">{teamTime(r.last_click_at)}</div>}</>
                           : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                       <TableCell className="text-sm"><Demo r={r} /></TableCell>

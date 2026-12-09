@@ -17,13 +17,23 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { EngagementLevel, EngagementTimeline, SiteVisit, TimelineItem } from "@/lib/types";
 
-const ET = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+/** The team works in Pacific time, whatever the browser's zone. */
+export const TEAM_TZ = "America/Los_Angeles";
+const FULL = new Intl.DateTimeFormat("en-US", {
+  timeZone: TEAM_TZ, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
 });
+const ZONE = new Intl.DateTimeFormat("en-US", { timeZone: TEAM_TZ, timeZoneName: "short" });
 
-/** "Nov 16, 2026, 10:02 AM ET": the team works in Eastern time, whatever the browser's zone. */
-export function etTime(iso: string | null | undefined) {
-  return iso ? `${ET.format(new Date(iso))} ET` : "—";
+/** "PST" in winter, "PDT" in summer. */
+export function tzLabel(d: Date) {
+  return ZONE.formatToParts(d).find((x) => x.type === "timeZoneName")?.value ?? "PT";
+}
+
+/** "Nov 16, 2026, 7:02 AM PST" */
+export function teamTime(iso: string | null | undefined) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return `${FULL.format(d)} ${tzLabel(d)}`;
 }
 
 export const LEVEL_LABEL: Record<EngagementLevel, string> = { high: "High", medium: "Medium", low: "Low" };
@@ -59,7 +69,7 @@ const ICONS: Record<TimelineItem["kind"], LucideIcon> = {
 const STRONG = new Set(["demo_click", "demo_application_completed", "email_replied", "site_application_completed",
   "site_callback_request", "site_contact_tap", "site_video_watched"]);
 
-const TIME_ET = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", second: "2-digit" });
+const TIME_TEAM = new Intl.DateTimeFormat("en-US", { timeZone: TEAM_TZ, hour: "numeric", minute: "2-digit", second: "2-digit" });
 
 function duration(seconds: number | null | undefined) {
   if (!seconds) return null;
@@ -81,16 +91,16 @@ function SiteVisits({ visits }: { visits: SiteVisit[] }) {
         return (
           <div key={v.sid} className="rounded-lg border">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/40 px-3 py-2 text-xs">
-              <span className="font-medium text-foreground">{etTime(v.started_at)}</span>
+              <span className="font-medium text-foreground">{teamTime(v.started_at)}</span>
               {v.sites.length > 0 && <span className="text-muted-foreground">{v.sites.join(" → ")}</span>}
               {place && <span className="inline-flex items-center gap-1 text-muted-foreground"><MapPin className="size-3" aria-hidden />{place}</span>}
               {v.device && <span className="inline-flex items-center gap-1 text-muted-foreground"><MonitorSmartphone className="size-3" aria-hidden />{v.device}</span>}
               {duration(v.active_seconds) && <span className="text-muted-foreground">{duration(v.active_seconds)} active</span>}
             </div>
-            <ol className="grid gap-1.5 px-3 py-2.5" aria-label={`Visit on ${etTime(v.started_at)}`}>
+            <ol className="grid gap-1.5 px-3 py-2.5" aria-label={`Visit on ${teamTime(v.started_at)}`}>
               {v.steps.map((st, i) => (
                 <li key={i} className="grid grid-cols-[4.75rem_1fr] gap-2 text-sm">
-                  <span className="pt-px text-xs tabular-nums text-muted-foreground">{TIME_ET.format(new Date(st.at))}</span>
+                  <span className="pt-px text-xs tabular-nums text-muted-foreground">{TIME_TEAM.format(new Date(st.at))}</span>
                   <span className="min-w-0 break-words">
                     <span className={cn(st.strong && "font-medium text-signal")}>{st.text}</span>
                     <span className="block text-xs text-muted-foreground">
@@ -150,7 +160,7 @@ export function EngagementTimelineView({ contactId }: { contactId: string }) {
                 </span>
                 <div className="grid min-w-0 gap-0.5 pt-0.5">
                   <p className="text-sm break-words">
-                    {it.summary} <span className="text-muted-foreground">— {etTime(it.at)}</span>
+                    {it.summary} <span className="text-muted-foreground">— {teamTime(it.at)}</span>
                     {!!it.count && it.count > 1 && <span className="ml-1 text-xs text-muted-foreground">({it.count} clicks)</span>}
                   </p>
                   <p className="text-xs text-muted-foreground">
@@ -173,7 +183,7 @@ export function EngagementTimelineView({ contactId }: { contactId: string }) {
               <li key={i} className="rounded-md border px-2.5 py-1.5">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="font-medium">{e.source === "email" ? e.type : `${e.source} ${e.type}`}</span>
-                  <span className="text-muted-foreground">{etTime(e.at)}</span>
+                  <span className="text-muted-foreground">{teamTime(e.at)}</span>
                   {e.suspected_bot && !e.verified_human && (
                     <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
                       <ShieldQuestion className="size-3" aria-hidden /> likely automated: {(e.reasons ?? []).join(", ").replace(/_/g, " ")}

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/common";
-import { etTime } from "@/components/engagement";
+import { teamTime } from "@/components/engagement";
 import { api } from "@/lib/api";
 import { num } from "@/lib/format";
 import type { SiteTrackingStatus } from "@/lib/types";
@@ -73,7 +73,7 @@ export function WebsiteTrackingCard() {
             <div className="grid gap-1 text-sm">
               <span className="flex items-center gap-1.5 font-medium">
                 {q.data.last_received_at ? <CheckCircle2 className="size-4 text-emerald-600" aria-hidden /> : <CircleAlert className="size-4 text-muted-foreground" aria-hidden />}
-                {q.data.last_received_at ? `Last batch received ${etTime(q.data.last_received_at)}` : "No batch received yet"}
+                {q.data.last_received_at ? `Last batch received ${teamTime(q.data.last_received_at)}` : "No batch received yet"}
               </span>
               <span className="text-muted-foreground">
                 {num(q.data.events)} events · {num(q.data.visitors)} visitors, {num(q.data.matched_visitors)} matched to a prospect
@@ -89,7 +89,7 @@ export function WebsiteTrackingCard() {
                       <span className="font-medium">{u.name || u.email || u.phone || `Visitor ${u.vid}`}</span>
                       <span className="text-muted-foreground">
                         {" · "}{[u.email && u.name ? u.email : null, u.rid && `rid ${u.rid}`, [u.city, u.region].filter(Boolean).join(", "),
-                          u.device, `${num(u.events)} events`, etTime(u.last_seen_at)].filter(Boolean).join(" · ")}
+                          u.device, `${num(u.events)} events`, teamTime(u.last_seen_at)].filter(Boolean).join(" · ")}
                       </span>
                     </li>
                   ))}
