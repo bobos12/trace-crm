@@ -3,7 +3,8 @@
 import * as React from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Flame, ListPlus, NotebookPen, PhoneCall, Search, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Flame, ListPlus, MoreHorizontal, NotebookPen, PhoneCall, Search, ThumbsDown, ThumbsUp } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,7 +35,7 @@ function SortHead({ label, k, sort, onSort, className, title }: {
 }) {
   const active = sort.key === k;
   return (
-    <TableHead className={className} title={title} aria-sort={active ? (sort.order === "asc" ? "ascending" : "descending") : undefined}>
+    <TableHead className={cn("whitespace-normal leading-tight", className)} title={title} aria-sort={active ? (sort.order === "asc" ? "ascending" : "descending") : undefined}>
       <button type="button" className={cn("inline-flex items-center gap-1 hover:text-foreground", active && "text-foreground")}
         onClick={() => onSort({ key: k, order: active ? (sort.order === "asc" ? "desc" : "asc") : k === "name" ? "asc" : "desc" })}>
         {label}
@@ -52,6 +53,23 @@ type Mark = keyof typeof MARKS;
 
 function Count({ n, strong }: { n: number; strong?: boolean }) {
   return <span className={cn("tabular-nums", n === 0 ? "text-muted-foreground" : strong && "font-semibold text-signal")}>{num(n)}</span>;
+}
+
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+const DAY_YEAR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" });
+const TIME = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+
+/** "Nov 24" over "10:51 AM ET" (the year only when it isn't this year): keeps the column narrow. */
+function When({ iso }: { iso: string | null }) {
+  if (!iso) return <span className="text-muted-foreground">—</span>;
+  const d = new Date(iso);
+  const day = (d.getFullYear() === new Date().getFullYear() ? DAY : DAY_YEAR).format(d);
+  return (
+    <div title={etTime(iso)} className="leading-tight">
+      <div>{day}</div>
+      <div className="text-xs text-muted-foreground">{TIME.format(d)} ET</div>
+    </div>
+  );
 }
 
 const emailLabel = (e: ClickedEmail) => (e.step ? (e.step === 1 ? "First email" : `Follow-up ${e.step - 1}`) : "Email");
@@ -236,16 +254,16 @@ export default function EngagedProspectsPage() {
                   <SortHead label="Watched video" k="watched_video" sort={sort} onSort={setSort} className="hidden sm:table-cell text-right"
                     title="Watched at least half of the demo video" />
                   <SortHead label="Replies" k="replies" sort={sort} onSort={setSort} className="hidden md:table-cell text-right" />
-                  <SortHead label="Latest engagement" k="last_engagement" sort={sort} onSort={setSort} className="hidden lg:table-cell" />
+                  <SortHead label="Latest" k="last_engagement" sort={sort} onSort={setSort} className="hidden lg:table-cell" title="Latest engagement" />
                   <TableHead className="hidden xl:table-cell" title="The email they clicked and the mailbox that sent it (hover for all)">Clicked email</TableHead>
                   <TableHead className="hidden md:table-cell">Assigned to</TableHead>
-                  <TableHead className="w-44"><span className="sr-only">Actions</span></TableHead>
+                  <TableHead className="w-24"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className={list.isPlaceholderData ? "opacity-60" : undefined}>
                 {data!.items.map((p) => (
                   <TableRow key={p.contact_id}>
-                    <TableCell className="max-w-56">
+                    <TableCell className="max-w-48">
                       <button type="button" onClick={() => open(p)} className="block max-w-full truncate text-left font-medium hover:underline">
                         {p.name || p.email}
                       </button>
@@ -270,15 +288,15 @@ export default function EngagedProspectsPage() {
                     <TableCell className="text-right"><Count n={p.demo_completed} strong /></TableCell>
                     <TableCell className="hidden text-right sm:table-cell"><Count n={p.watched_video} /></TableCell>
                     <TableCell className="hidden text-right md:table-cell"><Count n={p.replies} /></TableCell>
-                    <TableCell className="hidden whitespace-nowrap text-sm lg:table-cell">{etTime(p.last_engagement_at)}</TableCell>
-                    <TableCell className="hidden max-w-60 text-sm text-muted-foreground xl:table-cell">
+                    <TableCell className="hidden text-sm lg:table-cell"><When iso={p.last_engagement_at} /></TableCell>
+                    <TableCell className="hidden max-w-52 text-sm text-muted-foreground xl:table-cell">
                       <ClickedEmailCell p={p} />
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       {canWrite ? (
                         <OwnerSelect aria-label={`Assign ${p.name || p.email}`} value={p.owner?.id ?? null} meId={me.data?.user.id}
                           current={p.owner ? { ...p.owner, is_active: true } : null}
-                          onChange={(ownerId) => assign.mutate({ id: p.contact_id, ownerId })} className="h-8 w-40" />
+                          onChange={(ownerId) => assign.mutate({ id: p.contact_id, ownerId })} className="h-8 w-32" />
                       ) : <span className="text-sm">{p.owner?.name ?? "Unassigned"}</span>}
                     </TableCell>
                     <TableCell>
@@ -297,20 +315,22 @@ export default function EngagedProspectsPage() {
                             </Button>
                           );
                         })}
-                        <Button variant="ghost" size="icon-sm" aria-label={`Follow-up task for ${p.name || p.email}`} title="Tasks" onClick={() => open(p, "tasks")}>
-                          <ListPlus />{p.open_tasks > 0 && <span className="sr-only">{p.open_tasks} open</span>}
-                        </Button>
-                        <Button variant="ghost" size="icon-sm" aria-label={`Notes for ${p.name || p.email}`} title="Notes" onClick={() => open(p, "notes")}>
-                          <NotebookPen />
-                        </Button>
-                        {canWrite && (
-                          <Button variant="ghost" size="icon-sm" disabled={setHidden.isPending}
-                            aria-label={`${showHidden ? "Show" : "Hide"} ${p.name || p.email}`}
-                            title={showHidden ? "Show on the list again" : "Hide from this list (comes back if they engage again)"}
-                            onClick={() => setHidden.mutate({ p, hide: !showHidden })}>
-                            {showHidden ? <Eye /> : <EyeOff />}
-                          </Button>
-                        )}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${p.name || p.email}`} title="Tasks, notes, hide" />}>
+                            <MoreHorizontal />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => open(p, "tasks")}>
+                              <ListPlus />Tasks{p.open_tasks > 0 && ` (${p.open_tasks} open)`}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => open(p, "notes")}><NotebookPen />Notes</DropdownMenuItem>
+                            {canWrite && (
+                              <DropdownMenuItem disabled={setHidden.isPending} onClick={() => setHidden.mutate({ p, hide: !showHidden })}>
+                                {showHidden ? <><Eye />Show on the list again</> : <><EyeOff />Hide from this list</>}
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </TableCell>
                   </TableRow>
