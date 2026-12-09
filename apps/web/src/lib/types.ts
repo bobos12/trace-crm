@@ -832,7 +832,15 @@ export type EngagedProspect = {
   clicks: number; demo_clicks: number; opens: number; demo_visits: number; demo_interactions: number;
   demo_completed: number; watched_video: number; replies: number; callback_requested_at: string | null;
   last_engagement_at: string | null; campaigns: { id: string; name: string }[];
+  /** the emails they clicked, most clicked first */
+  clicked_emails: ClickedEmail[];
   owner: { id: string; name: string } | null; open_tasks: number; hidden_at: string | null;
+};
+
+export type ClickedEmail = {
+  sent_message_id: string; campaign_id: string | null; campaign: string | null; step: number | null;
+  subject: string; from_email: string; sent_at: string | null; clicks: number; demo_clicks: number;
+  last_click_at: string | null;
 };
 
 export type EngagedPage = Page<EngagedProspect> & {

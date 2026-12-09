@@ -16,7 +16,7 @@ import { OpportunityPanel, type PanelTab } from "@/components/opportunities/oppo
 import { api, errorMessage } from "@/lib/api";
 import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Campaign, EngagedPage, EngagedProspect, EngagementLevel, Stage } from "@/lib/types";
+import type { Campaign, ClickedEmail, EngagedPage, EngagedProspect, EngagementLevel, Stage } from "@/lib/types";
 
 const PAGE_SIZE = 50;
 const OUTCOMES: [string, string][] = [
@@ -32,6 +32,23 @@ const SORTS: [string, string][] = [
 
 function Count({ n, strong }: { n: number; strong?: boolean }) {
   return <span className={cn("tabular-nums", n === 0 ? "text-muted-foreground" : strong && "font-semibold text-signal")}>{num(n)}</span>;
+}
+
+const emailLabel = (e: ClickedEmail) => (e.step ? (e.step === 1 ? "First email" : `Follow-up ${e.step - 1}`) : "Email");
+
+/** Which email they clicked and the mailbox it came from; the rest (if any) on hover. */
+function ClickedEmailCell({ p }: { p: EngagedProspect }) {
+  const [top, ...rest] = p.clicked_emails;
+  if (!top) return <span className="text-muted-foreground">{p.campaigns.map((c) => c.name).join(", ") || "—"}</span>;
+  const line = (e: ClickedEmail) =>
+    `${e.campaign ?? "No campaign"} · ${emailLabel(e)} “${e.subject}” from ${e.from_email}` +
+    (e.sent_at ? `, sent ${etTime(e.sent_at)}` : "") + ` · ${num(e.clicks)} click${e.clicks === 1 ? "" : "s"}`;
+  return (
+    <div title={p.clicked_emails.map(line).join("\n")}>
+      <div className="truncate text-foreground">{top.campaign ?? "No campaign"} · {emailLabel(top)}</div>
+      <div className="truncate text-xs">from {top.from_email}{rest.length > 0 && ` · +${rest.length} more`}</div>
+    </div>
+  );
 }
 
 export default function EngagedProspectsPage() {
@@ -177,7 +194,7 @@ export default function EngagedProspectsPage() {
                   <TableHead className="hidden sm:table-cell text-right" title="Watched at least half of the demo video">Watched video</TableHead>
                   <TableHead className="hidden md:table-cell text-right">Replies</TableHead>
                   <TableHead className="hidden lg:table-cell">Latest engagement</TableHead>
-                  <TableHead className="hidden xl:table-cell">Campaigns</TableHead>
+                  <TableHead className="hidden xl:table-cell" title="The email they clicked and the mailbox that sent it (hover for all)">Clicked email</TableHead>
                   <TableHead className="hidden md:table-cell">Assigned to</TableHead>
                   <TableHead className="w-28"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
@@ -204,8 +221,8 @@ export default function EngagedProspectsPage() {
                     <TableCell className="hidden text-right sm:table-cell"><Count n={p.watched_video} /></TableCell>
                     <TableCell className="hidden text-right md:table-cell"><Count n={p.replies} /></TableCell>
                     <TableCell className="hidden whitespace-nowrap text-sm lg:table-cell">{etTime(p.last_engagement_at)}</TableCell>
-                    <TableCell className="hidden max-w-48 truncate text-sm text-muted-foreground xl:table-cell">
-                      {p.campaigns.map((c) => c.name).join(", ") || "—"}
+                    <TableCell className="hidden max-w-60 text-sm text-muted-foreground xl:table-cell">
+                      <ClickedEmailCell p={p} />
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       {canWrite ? (

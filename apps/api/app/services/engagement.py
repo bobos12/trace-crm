@@ -433,6 +433,7 @@ def engaged(db: Session, *, campaign_id: uuid.UUID | None = None, level: str | N
     owners = {u.id: u.display_name for u in db.scalars(
         select(User).where(User.id.in_({r.owner_id for r in rows if r.owner_id})))} if rows else {}
     campaigns = _campaigns_for(db, [r.id for r in rows])
+    clicked = _clicked_emails_for(db, [r.id for r in rows])
     return {
         "items": [{
             "contact_id": str(r.id), "name": _name(r), "email": r.email, "company": r.company_name,
@@ -440,13 +441,40 @@ def engaged(db: Session, *, campaign_id: uuid.UUID | None = None, level: str | N
             "opens": r.opens, "demo_visits": r.demo_visits, "demo_interactions": r.demo_interactions,
             "demo_completed": r.demo_completed, "watched_video": r.watched_video, "replies": r.replies,
             "callback_requested_at": _iso(r.callback_at), "last_engagement_at": _iso(r.last_engagement_at),
-            "campaigns": campaigns.get(r.id, []),
+            "campaigns": campaigns.get(r.id, []), "clicked_emails": clicked.get(r.id, []),
             "owner": {"id": str(r.owner_id), "name": owners.get(r.owner_id, "Former user")} if r.owner_id else None,
             "open_tasks": r.open_tasks or 0, "hidden_at": _iso(r.hidden_at) if hidden else None,
         } for r in rows],
         "total": total, "page": page, "page_size": page_size, "hidden": hidden_count,
         "levels": {lv: counts.get(lv, 0) for lv in LEVELS},
     }
+
+
+def _clicked_emails_for(db: Session, contact_ids: list) -> dict:
+    """The emails each prospect clicked (human clicks only), most clicked first: which campaign, which email of the
+    sequence, its subject and the mailbox it was sent from."""
+    if not contact_ids:
+        return {}
+    human = human_click_filter()
+    rows = db.execute(
+        select(L.contact_id, SentMessage.id, SentMessage.subject, SentMessage.from_email, SentMessage.sent_at,
+               Campaign.id.label("campaign_id"), Campaign.name.label("campaign"), SequenceStep.position,
+               func.count(E.id).label("clicks"), func.count(E.id).filter(L.kind == "demo").label("demo_clicks"),
+               func.max(E.occurred_at).label("last_click"))
+        .select_from(L).join(E, E.link_id == L.id).join(SentMessage, SentMessage.id == L.sent_message_id)
+        .outerjoin(Campaign, Campaign.id == SentMessage.campaign_id)
+        .outerjoin(SequenceStep, SequenceStep.id == L.sequence_step_id)
+        .where(L.contact_id.in_(contact_ids), human)
+        .group_by(L.contact_id, SentMessage.id, Campaign.id, SequenceStep.position)
+        .order_by(func.count(E.id).desc(), func.max(E.occurred_at).desc())).all()
+    out: dict = {}
+    for r in rows:
+        out.setdefault(r.contact_id, []).append({
+            "sent_message_id": str(r.id), "campaign_id": str(r.campaign_id) if r.campaign_id else None,
+            "campaign": r.campaign, "step": r.position, "subject": r.subject, "from_email": r.from_email,
+            "sent_at": _iso(r.sent_at), "clicks": r.clicks, "demo_clicks": r.demo_clicks,
+            "last_click_at": _iso(r.last_click)})
+    return out
 
 
 def _campaigns_for(db: Session, contact_ids: list) -> dict:

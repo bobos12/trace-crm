@@ -181,6 +181,12 @@ def test_clicks_and_demo_events_are_attributed_to_each_recipient_independently(c
     engaged = {r["email"]: r for r in client.get("/api/tracking/engaged").json()["items"]}
     assert engaged["a@one.com"]["level"] == "high" and engaged["b@two.com"]["level"] == "high"
     assert engaged["c@three.com"]["level"] == "medium"
+    # which email they clicked, and the mailbox that sent it
+    [clicked] = engaged["a@one.com"]["clicked_emails"]
+    sent_a = db.scalar(select(SentMessage).where(SentMessage.to_email == "a@one.com"))
+    assert (clicked["campaign"], clicked["step"], clicked["from_email"], clicked["clicks"], clicked["demo_clicks"]) == (
+        "TX bail bonds", 1, sent_a.from_email, 1, 1)
+    assert clicked["subject"] == sent_a.subject
     assert client.get("/api/tracking/engaged", params={"sort": "demo_completed"}).json()["items"][0]["email"] == "a@one.com"
 
     summaries = [i["summary"] for i in client.get(f"/api/tracking/contacts/{a}/timeline").json()["items"]]
