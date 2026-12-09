@@ -1,6 +1,7 @@
 """Application settings stored as JSONB rows, merged over defaults."""
 
 import copy
+import re
 
 from sqlalchemy.orm import Session
 
@@ -52,6 +53,9 @@ DEFAULTS: dict[str, dict] = {
         "scanner_window_seconds": 20,
         # raw click/open/demo events are deleted after this many days (timeline entries stay)
         "retention_days": 365,
+        # the team's own browsers (the website's visitor id, ``vid``): their visits are kept but never credited to a
+        # prospect, even when they open a link that carries a prospect's id
+        "internal_visitors": [],
     },
 }
 
@@ -120,6 +124,11 @@ def validate_section(key: str, value: dict) -> dict:
                 if len(items) > 20 or any(len(u) > 500 or not u.startswith("https://") for u in items):
                     raise SettingsError(f"{name}: up to 20 https:// addresses")
                 value[name] = list(dict.fromkeys(items))
+        if "internal_visitors" in value:
+            items = [str(u).strip() for u in value["internal_visitors"] or [] if str(u).strip()]
+            if len(items) > 100 or any(not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", u) for u in items):
+                raise SettingsError("internal_visitors: up to 100 website visitor ids")
+            value["internal_visitors"] = list(dict.fromkeys(items))
         for name, low, high in (("scanner_window_seconds", 0, 600), ("retention_days", 30, 3650)):
             if name in value and (isinstance(value[name], bool) or not isinstance(value[name], int)
                                   or not low <= value[name] <= high):

@@ -42,7 +42,7 @@ from app.models import (
     User,
 )
 from app.models.base import utcnow
-from app.services import tracking
+from app.services import app_settings, tracking
 from app.services.normalize import normalize_email
 
 logger = logging.getLogger("app.site_tracking")
@@ -262,6 +262,11 @@ def _live(c: Contact | None) -> Contact | None:
     return c if c is not None and c.deleted_at is None else None
 
 
+def is_internal(db: Session, vid: str) -> bool:
+    """One of the team's own browsers (settings → tracking.internal_visitors)."""
+    return vid in (app_settings.get_section(db, "tracking").get("internal_visitors") or [])
+
+
 def contact_for_rid(db: Session, rid: str | None) -> Contact | None:
     """``rid`` is a prospect id (contacts.id). A campaign-recipient id (campaign_contacts.id) is accepted too."""
     if not rid:
@@ -385,17 +390,21 @@ def ingest(db: Session, batch: BatchIn, now: datetime | None = None) -> dict:
                        result["rejected"], v.vid)
 
     visitor = _visitor(db, v.vid, now)
-    contact = contact_for_rid(db, v.rid)
-    if contact is None:
+    # the team's own browser: stored, never credited to a prospect (not even through a link with a prospect's id)
+    internal = is_internal(db, v.vid)
+    contact = None if internal else contact_for_rid(db, v.rid)
+    if contact is None and not internal:
         contact = contact_for_click_token(db, [r["data"].get("landing") for r in rows if r["type"] == "session_start"])
-    if contact is None and visitor.contact_id:
+    if contact is None and visitor.contact_id and not internal:
         contact = _live(db.get(Contact, visitor.contact_id))
     # details typed into the website: the visitor block repeats them; identify events carry them first-hand
     email = next((i["email"] for i in reversed(identities) if i.get("email")), None) or v.email
     phone = next((i["phone"] for i in reversed(identities) if i.get("phone")), None) or v.phone
     name = next((i["name"] for i in reversed(identities) if i.get("name")), None) or v.name
-    if contact is None and (email or phone):
+    if contact is None and (email or phone) and not internal:
         contact = contact_for_identity(db, email, phone)
+    if internal:
+        visitor.contact_id = None
     newly_linked = contact is not None and visitor.contact_id != contact.id
 
     visitor.rid = v.rid or visitor.rid
@@ -436,7 +445,7 @@ def ingest(db: Session, batch: BatchIn, now: datetime | None = None) -> dict:
             _milestone(db, contact, ev)
             if ev.type == "identify" and ev.id in fresh:
                 apply_identify(db, contact, ev)
-        if ev.type == "callback_request" and ev.id in fresh:
+        if ev.type == "callback_request" and ev.id in fresh and not internal:
             notify_callback(db, contact, visitor, ev)
         if ev.type == "application_completed" and ev.id in fresh and contact is not None:
             _notify_completed(db, contact, ev)

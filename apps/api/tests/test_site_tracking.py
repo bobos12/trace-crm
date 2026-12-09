@@ -532,3 +532,23 @@ def test_repair_credits_old_unmatched_visits_by_their_click_token(client, db, we
     assert [tuple(t) for t in timeline] == [("site_visit", "Visited Demo video page"),
                                             ("site_video_watched", "Watched 50% of the video")]  # once each
     assert site_tracking.repair_by_click_token(db)["visits"] == 0  # nothing left to repair
+
+
+def test_the_teams_own_browser_is_never_credited_to_a_prospect(client, db, website, secret):
+    """A browser in tracking.internal_visitors keeps its visits but never links to anyone, even through a link that
+    carries a real prospect's id, and a link made before it was marked is dropped."""
+    (cid,) = make_contacts(client, "pat.owner@gmail.com")
+    assert post(website, batch(rid=cid)).json()["matched"] is True
+    r = client.put("/api/settings/tracking", json={"internal_visitors": ["lq3k9x2a7f1c", " lq3k9x2a7f1c "]})
+    assert r.status_code == 200, r.text
+    assert r.json()["internal_visitors"] == ["lq3k9x2a7f1c"]
+
+    r = post(website, batch(rid=cid, events=[
+        ev("page_view", "09:00", page="/", site="Home"),
+        ev("identify", "09:01", name="Pat Owner", email="pat.owner@gmail.com"),
+        ev("callback_request", "09:02", page="/", site="Home")]))
+    assert r.json()["matched"] is False
+    assert db.scalar(select(SiteVisitor.contact_id)) is None
+    assert db.scalar(select(SiteEvent.contact_id).where(SiteEvent.type == "callback_request")) is None
+    assert db.scalar(select(Notification.id).where(Notification.kind.ilike("%callback%"))) is None
+    assert client.put("/api/settings/tracking", json={"internal_visitors": ["bad id!"]}).status_code in (400, 422)
