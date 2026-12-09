@@ -495,6 +495,8 @@ def _clicked(db, contact_id) -> str:
 def _watched_visit(token, vid):
     landing = f"https://trace-studio.tech/demo/travis?rid=%7B%7Brecipient_id%7D%7D&trc={token}"
     return batch("{{recipient_id}}", [ev("session_start", "04:00", landing=landing, recipient="{{recipient_id}}"),
+                                      ev("video_progress", "04:30", percent=50, watched_seconds=25),
+                                      ev("video_progress", "04:40", percent=75, watched_seconds=38),
                                       ev("video_complete", "05:00", watched_seconds=51)],
                  vid=vid, sid=vid + "s", name=None, email=None, phone=None)
 
@@ -525,6 +527,8 @@ def test_repair_credits_old_unmatched_visits_by_their_click_token(client, db, we
     site_tracking.repair_by_click_token(db, apply=True)
     db.commit()
     assert engaged_row(client, cid)["watched_video"] == 1
-    assert db.scalar(select(CrmActivity.summary).where(CrmActivity.contact_id == cid,
-                                                       CrmActivity.type == "site_video_watched")) == "Watched the whole video"
+    timeline = db.execute(select(CrmActivity.type, CrmActivity.summary).where(
+        CrmActivity.contact_id == cid, CrmActivity.type.like("site_%")).order_by(CrmActivity.created_at)).all()
+    assert [tuple(t) for t in timeline] == [("site_visit", "Visited Demo video page"),
+                                            ("site_video_watched", "Watched 50% of the video")]  # once each
     assert site_tracking.repair_by_click_token(db)["visits"] == 0  # nothing left to repair

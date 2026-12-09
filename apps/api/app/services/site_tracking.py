@@ -549,6 +549,7 @@ def _once(db: Session, contact: Contact, ev: SiteEvent, key: str, type_: str, su
     db.add(CrmActivity(contact_id=contact.id, type=type_, summary=summary, created_at=ev.occurred_at,
                        data={"site_key": key, "sid": ev.sid, "site": ev.site, "page": ev.page,
                              "campaign_id": str(ev.campaign_id) if ev.campaign_id else None, **data}))
+    db.flush()  # sessions don't autoflush: without this, the next event of the same batch would log it again
 
 
 def _milestone(db: Session, contact: Contact, ev: SiteEvent) -> None:
