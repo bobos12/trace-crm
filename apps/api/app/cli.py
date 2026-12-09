@@ -4,6 +4,7 @@
     python -m app.cli generate-keys
     python -m app.cli inbox-cleanup [--apply]   # hide non-campaign conversations from the Unified Inbox
     python -m app.cli campaigns-missing-data [--apply]   # prospects shown as failed for missing names/data
+    python -m app.cli site-visits-repair [--apply]   # credit unmatched website visits via their demo click token
     python -m app.cli attribution-check --at 2026-11-16T10:02:00-05:00 [--minutes 60] [--email typed@x.com]
 """
 
@@ -129,6 +130,22 @@ def campaigns_missing_data(apply: bool) -> None:
           f" ({n_events} event(s))." + ("" if apply else " Run with --apply to do it."))
 
 
+def site_visits_repair(apply: bool) -> None:
+    """Credit website visits that matched nobody to the prospect whose demo-link click brought them (trc token)."""
+    from app.core.db import session_scope
+    from app.services import site_tracking
+
+    with session_scope() as db:
+        out = site_tracking.repair_by_click_token(db, apply=apply)
+        if not apply:
+            db.rollback()
+    for email, p in sorted(out["per_prospect"].items()):
+        print(f"  {email}: {p['visits']} visit(s), {p['watched']} with the video watched")
+    verb = "Credited" if apply else "Dry run: would credit"
+    print(f"{verb} {out['visits']} visit(s) ({out['events']} event(s), {out['watched']} with the video watched) "
+          f"to {out['prospects']} prospect(s)." + ("" if apply else " Run with --apply to do it."))
+
+
 def attribution_check(at: str, minutes: int, email: str | None) -> None:
     """Read-only: could a demo submission at this moment be tied to a campaign recipient?"""
     from datetime import datetime
@@ -162,6 +179,9 @@ def main() -> None:
     cm = sub.add_parser("campaigns-missing-data",
                         help="Take prospects stuck as failed for missing data out of their campaigns (dry run by default)")
     cm.add_argument("--apply", action="store_true", help="Actually do it")
+    sv = sub.add_parser("site-visits-repair",
+                        help="Credit unmatched website visits to the prospect whose demo click brought them (dry run by default)")
+    sv.add_argument("--apply", action="store_true", help="Actually do it")
     ac = sub.add_parser("attribution-check", help="Read-only: can a demo submission be tied to a recipient?")
     ac.add_argument("--at", required=True, help="Submission time with offset, e.g. 2026-11-16T10:02:00-05:00")
     ac.add_argument("--minutes", type=int, default=60, help="Window either side of --at")
@@ -177,6 +197,8 @@ def main() -> None:
         companies_cleanup(args.apply)
     elif args.cmd == "campaigns-missing-data":
         campaigns_missing_data(args.apply)
+    elif args.cmd == "site-visits-repair":
+        site_visits_repair(args.apply)
     elif args.cmd == "attribution-check":
         attribution_check(args.at, args.minutes, args.email)
     elif args.cmd == "generate-keys":

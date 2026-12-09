@@ -474,3 +474,57 @@ def test_who_clicked_but_did_not_apply_or_reply(client, db, website, secret, out
     assert ids(outcome="replied") == set()
     rows = client.get("/api/tracking/emails", params={"campaign_id": camp, "demo": "not_completed"}).json()["items"]
     assert [r["contact_id"] for r in rows] == [browsed]
+
+
+# --- the demo click token as a backup for a rid that matches nobody -------------------------------------------
+
+def _clicked(db, contact_id) -> str:
+    """A demo-link click as the redirect records it: the token the landing URL carries as trc=."""
+    from app.models import DemoSession
+
+    link = TrackedLink(token=uuid.uuid4().hex, kind="demo", ordinal=1, contact_id=contact_id,
+                       destination_url="https://trace-studio.tech/demo/travis?rid={{recipient_id}}")
+    db.add(link)
+    db.flush()
+    token = uuid.uuid4().hex[:32]
+    db.add(DemoSession(token=token, link_id=link.id, contact_id=contact_id, expires_at=utcnow() + timedelta(days=30)))
+    db.commit()
+    return token
+
+
+def _watched_visit(token, vid):
+    landing = f"https://trace-studio.tech/demo/travis?rid=%7B%7Brecipient_id%7D%7D&trc={token}"
+    return batch("{{recipient_id}}", [ev("session_start", "04:00", landing=landing, recipient="{{recipient_id}}"),
+                                      ev("video_complete", "05:00", watched_seconds=51)],
+                 vid=vid, sid=vid + "s", name=None, email=None, phone=None)
+
+
+def test_a_broken_rid_is_matched_by_the_demo_click_token(client, db, website, secret):
+    (cid,) = make_contacts(client, "watcher@agency.com")
+    token = _clicked(db, cid)
+    r = post(website, _watched_visit(token, "vidtoken1"))
+    assert r.status_code == 200 and r.json()["contact_id"] == cid
+    assert engaged_row(client, cid)["watched_video"] == 1
+
+
+def test_repair_credits_old_unmatched_visits_by_their_click_token(client, db, website, secret):
+    (cid,) = make_contacts(client, "old@agency.com")
+    post(website, _watched_visit(_clicked(db, cid), "vidold1"))
+    # as it was stored before the backup existed: matched nobody, no timeline entries
+    db.execute(update(SiteEvent).values(contact_id=None, campaign_id=None))
+    db.execute(update(SiteVisitor).values(contact_id=None))
+    db.query(CrmActivity).filter(CrmActivity.type.like("site_%")).delete(synchronize_session=False)
+    db.commit()
+    assert engaged_row(client, cid) is None
+
+    dry = site_tracking.repair_by_click_token(db)
+    db.rollback()
+    assert (dry["visits"], dry["prospects"], dry["watched"]) == (1, 1, 1)
+    assert engaged_row(client, cid) is None  # a dry run changes nothing
+
+    site_tracking.repair_by_click_token(db, apply=True)
+    db.commit()
+    assert engaged_row(client, cid)["watched_video"] == 1
+    assert db.scalar(select(CrmActivity.summary).where(CrmActivity.contact_id == cid,
+                                                       CrmActivity.type == "site_video_watched")) == "Watched the whole video"
+    assert site_tracking.repair_by_click_token(db)["visits"] == 0  # nothing left to repair

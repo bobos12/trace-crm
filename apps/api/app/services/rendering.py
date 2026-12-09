@@ -8,8 +8,8 @@ Rendering raises ``MissingVariables`` rather than ever producing an unresolved p
 import html
 import re
 from dataclasses import dataclass, replace
-from urllib.parse import quote
 from html.parser import HTMLParser
+from urllib.parse import quote
 
 PLACEHOLDER = re.compile(r"\{\{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*(?:\|([^{}]*))?\}\}")
 URL = re.compile(r"(https?://[^\s<>\"']+)")

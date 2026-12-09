@@ -215,7 +215,7 @@ def test_the_video_link_fills_in_the_recipient_id(client, db, outbox, compliance
 
     aid = video_with_link(client)
     mid = setup_mailbox(client, db)
-    cid = setup_campaign(client, mid, make_contacts(client, "a@acme.com"), steps=[
+    setup_campaign(client, mid, make_contacts(client, "a@acme.com"), steps=[
         {"subject": "Hi", "body": "Hi", "video_asset_id": aid, "video_preview": True,
          "video_link_url": "https://trace-studio.tech/demo/travis?rid={{recipient_id}}&who={{first_name}}"}])
     assert sending.send_due() == {"sent": 1}

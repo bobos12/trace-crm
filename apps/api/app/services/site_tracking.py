@@ -32,6 +32,7 @@ from app.models import (
     Contact,
     CrmActivity,
     CrmOpportunity,
+    DemoSession,
     Notification,
     SentMessage,
     SiteEvent,
@@ -275,6 +276,20 @@ def contact_for_rid(db: Session, rid: str | None) -> Contact | None:
     return _live(db.get(Contact, cc.contact_id)) if cc else None
 
 
+CLICK_TOKEN = re.compile(rf"[?&]{tracking.DEMO_PARAM}=([A-Za-z0-9_-]{{16,64}})")
+
+
+def contact_for_click_token(db: Session, landings: list[str | None]) -> Contact | None:
+    """A visit that came through a tracked demo link lands with ``trc=<token>`` (added at the click), and the token
+    names the prospect who clicked. The backup for a ``rid`` that matches nobody."""
+    for landing in landings:
+        if m := CLICK_TOKEN.search(landing or ""):
+            contact_id = db.scalar(select(DemoSession.contact_id).where(DemoSession.token == m.group(1)))
+            if contact_id and (c := _live(db.get(Contact, contact_id))):
+                return c
+    return None
+
+
 def _digits(phone: str | None) -> str:
     d = re.sub(r"\D", "", phone or "")
     return d[-10:] if len(d) >= 10 else ""
@@ -371,6 +386,8 @@ def ingest(db: Session, batch: BatchIn, now: datetime | None = None) -> dict:
 
     visitor = _visitor(db, v.vid, now)
     contact = contact_for_rid(db, v.rid)
+    if contact is None:
+        contact = contact_for_click_token(db, [r["data"].get("landing") for r in rows if r["type"] == "session_start"])
     if contact is None and visitor.contact_id:
         contact = _live(db.get(Contact, visitor.contact_id))
     # details typed into the website: the visitor block repeats them; identify events carry them first-hand
@@ -429,6 +446,49 @@ def ingest(db: Session, batch: BatchIn, now: datetime | None = None) -> dict:
     result["matched"] = contact is not None
     result["contact_id"] = str(contact.id) if contact else None
     return result
+
+
+def repair_by_click_token(db: Session, *, apply: bool = False) -> dict:
+    """Website visits that matched nobody (e.g. emails whose video link sent a literal ``{{recipient_id}}``) but came
+    through a tracked demo link: credit each visit to the prospect its click token names, with its timeline entries
+    dated when they happened. No alerts for old visits. Without ``apply`` it only reports."""
+    starts = db.execute(select(SiteEvent.sid, SiteEvent.data["landing"].astext).where(
+        SiteEvent.type == "session_start", SiteEvent.contact_id.is_(None),
+        SiteEvent.data["landing"].astext.like(f"%{tracking.DEMO_PARAM}=%"))).all()
+    by_sid: dict[str, Contact] = {}
+    for sid, landing in starts:
+        if sid not in by_sid and (c := contact_for_click_token(db, [landing])):
+            by_sid[sid] = c
+    out = {"visits": len(by_sid), "prospects": len({c.id for c in by_sid.values()}), "events": 0, "watched": 0,
+           "per_prospect": {}}
+    for sid, contact in by_sid.items():
+        events = db.scalars(select(SiteEvent).where(SiteEvent.sid == sid, SiteEvent.contact_id.is_(None))
+                            .order_by(SiteEvent.occurred_at)).all()
+        saw = any(_watched(e) for e in events)
+        out["events"] += len(events)
+        out["watched"] += saw
+        p = out["per_prospect"].setdefault(contact.email, {"visits": 0, "watched": 0})
+        p["visits"] += 1
+        p["watched"] += saw
+        if not apply:
+            continue
+        campaign_id = campaign_for(db, contact.id)
+        for ev in events:
+            ev.contact_id, ev.campaign_id = contact.id, campaign_id
+        visitor = db.get(SiteVisitor, events[0].visitor_id) if events else None
+        if visitor is not None and visitor.contact_id is None:
+            visitor.contact_id = contact.id
+        db.flush()
+        for ev in events:
+            _milestone(db, contact, ev)
+    db.flush()
+    return out
+
+
+def _watched(e: SiteEvent) -> bool:
+    """engagement.site_rules' "watched the video", for an event already loaded."""
+    return e.type == "video_complete" or (e.type == "video_progress"
+                                          and str((e.data or {}).get("percent")) in WATCHED_PERCENTS)
 
 
 # --- prospect details from identify ---------------------------------------------------------------------
