@@ -7,7 +7,8 @@ Rendering raises ``MissingVariables`` rather than ever producing an unresolved p
 
 import html
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from urllib.parse import quote
 from html.parser import HTMLParser
 
 PLACEHOLDER = re.compile(r"\{\{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*(?:\|([^{}]*))?\}\}")
@@ -214,6 +215,11 @@ def render_email(subject: str, body: str, variables: dict[str, str], *, policy: 
     marked = VIDEO_MARKER.sub(_VIDEO_SLOT, body)
     marked = SIGNATURE_MARKER.sub("", SIGNATURE_MARKER.sub(_SIGNATURE_SLOT, marked, count=1))
     variables = {k: _VALUE_MARKERS.sub("", v) if v else v for k, v in variables.items()}
+    if video and PLACEHOLDER.search(video.url):
+        # the video's link is a template too (e.g. ?rid={{recipient_id}} so the website knows who watched); values
+        # are URL-encoded, since they go into a link
+        enc = lambda d: {k: quote(v, safe="") if v else v for k, v in (d or {}).items()}  # noqa: E731
+        video = replace(video, url=render_string(video.url, enc(variables), policy=policy, fallbacks=enc(fallbacks)))
     text = render_string(_mark_links(marked), variables, policy=policy, fallbacks=fallbacks)
     # the signature goes in after the values, so it is never read as a template
     text = text.replace(_SIGNATURE_SLOT, _SIGNATURE_SLOT + _mark_links((signature or "").strip()) + _SIGNATURE_END)

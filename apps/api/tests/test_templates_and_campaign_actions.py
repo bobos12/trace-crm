@@ -209,6 +209,22 @@ def test_each_step_keeps_its_own_video_link(client, db, outbox, compliance):  # 
     assert LINK.split("?")[0] in sent and "elsewhere.example" not in sent and "/demo/travis" not in sent
 
 
+def test_the_video_link_fills_in_the_recipient_id(client, db, outbox, compliance):  # noqa: F811
+    """Its ?rid= is how trace-studio.tech knows who watched; a literal {{recipient_id}} matched nobody."""
+    from app.models import Contact
+
+    aid = video_with_link(client)
+    mid = setup_mailbox(client, db)
+    cid = setup_campaign(client, mid, make_contacts(client, "a@acme.com"), steps=[
+        {"subject": "Hi", "body": "Hi", "video_asset_id": aid, "video_preview": True,
+         "video_link_url": "https://trace-studio.tech/demo/travis?rid={{recipient_id}}&who={{first_name}}"}])
+    assert sending.send_due() == {"sent": 1}
+    contact = db.scalar(select(Contact).where(Contact.email == "a@acme.com"))
+    sent = _links_sent(db, outbox)
+    assert "{{" not in sent and "%7B%7B" not in sent
+    assert f"https://trace-studio.tech/demo/travis?rid={contact.id}&who={contact.first_name}" in sent
+
+
 def test_a_template_and_the_preview_use_the_emails_own_link(client):
     aid = video_with_link(client)
     t = client.post("/api/templates", json=template(aid, video_link_url=FOLLOW_LINK)).json()
