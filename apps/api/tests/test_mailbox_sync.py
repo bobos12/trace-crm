@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.models import EmailAccount
 from app.models.base import utcnow
 from app.services import inbound
+from tests.conftest import login, make_user
 from tests.test_smtp import connect, server  # noqa: F401 - fixture
 
 FIRST_SYNC = {"processed": 0}
@@ -147,3 +148,5 @@ def test_inbox_sync_endpoint_reports_backoff_and_needs_sign_in(client, server, a
     server.password = "changed"
     assert client.post("/api/inbox/sync").json()["needs_reconnect"] == 1
     assert TestClient(app).post("/api/inbox/sync").status_code == 401
+    make_user(email="viewer@trace.studio", role="viewer")
+    assert login(app, "viewer@trace.studio").post("/api/inbox/sync").status_code == 403

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { useCanWrite } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api";
 import { relTime } from "@/lib/format";
@@ -28,6 +29,7 @@ const AFFECTED = [["inbox"], ["inbox-unread"], ["inbox-thread"], ["engaged"]] as
  *  the database awake. The server throttles each mailbox, so several open tabs cost nothing extra. */
 export function useReplySync() {
   const qc = useQueryClient();
+  const canWrite = useCanWrite(); // viewers can't trigger a sync (the API refuses); they see what others' syncs bring in
   const refresh = React.useCallback(
     (r: ReplySyncResult) => {
       qc.setQueryData(["reply-sync"], r);
@@ -42,6 +44,7 @@ export function useReplySync() {
       if (r.processed > 0) AFFECTED.forEach((queryKey) => qc.invalidateQueries({ queryKey: [...queryKey] }));
       return r;
     },
+    enabled: canWrite,
     refetchInterval: EVERY_MS,
     staleTime: 30_000,
     retry: false,
@@ -54,18 +57,19 @@ export function useReplySync() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  return { data: now.data ?? auto.data, syncing: now.isPending || auto.isFetching, syncNow: () => now.mutate() };
+  return { canWrite, data: now.data ?? auto.data, syncing: now.isPending || auto.isFetching, syncNow: () => now.mutate() };
 }
 
 /** "Synced 2 min ago" + a Sync now button, for a page header. */
 export function ReplySyncControl({ className }: { className?: string }) {
-  const { data, syncing, syncNow } = useReplySync();
+  const { canWrite, data, syncing, syncNow } = useReplySync();
   // re-render every 30 s so the relative time stays current
   const [, tick] = React.useReducer((n: number) => n + 1, 0);
   React.useEffect(() => {
     const t = window.setInterval(tick, 30_000);
     return () => window.clearInterval(t);
   }, []);
+  if (!canWrite) return null;
   const warn = data && (data.needs_reconnect > 0 || data.backing_off > 0);
   const label = syncing && !data
     ? "Checking for replies…"

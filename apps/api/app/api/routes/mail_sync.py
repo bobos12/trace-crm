@@ -1,6 +1,7 @@
 """Reply sync on demand: an open Unified Inbox or Engaged Prospects page calls this about once a minute.
 
-Any signed-in user may call it (Engaged Prospects does not need inbox access); it never returns mail, only counts.
+Members and admins may call it (Engaged Prospects does not need inbox access); it returns counts, never mail.
+Viewers can't, like every other POST; they see replies synced by the others' pages and the engine.
 Each mailbox is claimed before it is checked and skipped if it synced in the last MIN_INTERVAL, so any number of
 open tabs costs at most one mail-server login per mailbox per interval. Failing mailboxes are backed off and
 parked ones are never retried (see app.services.inbound).
@@ -12,7 +13,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user
+from app.api.deps import writer
 from app.core.db import get_db
 from app.models import EmailAccount, User
 from app.services import inbound
@@ -26,7 +27,7 @@ BUDGET_SECONDS = 20  # no new mailbox is started after this; the function limit 
 
 
 @router.post("/sync")
-def sync_replies(force: bool = False, _: User = Depends(current_user), db: Session = Depends(get_db)):
+def sync_replies(force: bool = False, _: User = Depends(writer), db: Session = Depends(get_db)):
     db.close()  # the sync opens its own short sessions; don't hold a pooled connection while talking to IMAP
     out = inbound.sync_many(min_interval=FORCE_INTERVAL if force else MIN_INTERVAL, max_mailboxes=MAX_MAILBOXES,
                             budget_seconds=BUDGET_SECONDS)

@@ -98,6 +98,8 @@ cancels pending scheduled messages. Bounces suppress the address; unsubscribe re
 - **Open page (main path):** Unified Inbox and Engaged Prospects call `POST /api/inbox/sync` on load and every
   60 s while the tab is visible and someone is active. It stops after 10 idle minutes (`providers.tsx`), so an
   unattended tab never keeps Neon awake. The "Sync now" button sends `force=true`.
+  Members and admins trigger it. Viewers
+  can't, like any other POST, but they still see replies that other users' checks or the engine bring in.
 - **Fallback:** the engine pass (`GET /api/cron/engine`, cron-job.org every 10 min 6:00–13:00 LA on weekdays, hourly
   otherwise, plus Vercel's daily cron) syncs any mailbox not checked in 2 min. That catches replies that arrive
   while nobody has the app open.
