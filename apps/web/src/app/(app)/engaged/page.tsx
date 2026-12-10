@@ -14,6 +14,7 @@ import { useCanWrite, useMe } from "@/components/app-shell";
 import { OwnerSelect, useTeam, memberName } from "@/components/team";
 import { LEVEL_HELP, LevelBadge, TEAM_TZ, teamTime, tzLabel } from "@/components/engagement";
 import { OpportunityPanel, type PanelTab } from "@/components/opportunities/opportunity-panel";
+import { ReplySyncControl } from "@/components/reply-sync";
 import { api, errorMessage } from "@/lib/api";
 import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -184,7 +185,8 @@ export default function EngagedProspectsPage() {
   return (
     <>
       <PageHeader title="Engaged Prospects"
-        description="Prospects who did something measurable after your emails or on trace-studio.tech. Anyone who asked for a call back is listed first. These are engagement signals, not proof of buying intent." />
+        description="Prospects who did something measurable after your emails or on trace-studio.tech. Anyone who asked for a call back is listed first. These are engagement signals, not proof of buying intent."
+        actions={<ReplySyncControl />} />
 
       <div role="tablist" aria-label="Engagement level" className="mb-3 flex flex-wrap gap-1.5">
         {(["", "high", "medium", "low"] as const).map((lv) => {

@@ -14,6 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog, EmptyState, ErrorState, NativeSelect, PageHeader, Pagination, Spinner, StatusBadge } from "@/components/common";
 import { EmailFrame } from "@/components/email-frame";
 import { useCanWrite } from "@/components/app-shell";
+import { ReplySyncControl } from "@/components/reply-sync";
 import { api, errorMessage } from "@/lib/api";
 import { dateTime, fullName, humanize, relTime } from "@/lib/format";
 import type { EmailAccount, InboxItem, InboxPage, Thread } from "@/lib/types";
@@ -256,7 +257,7 @@ export default function InboxPageView() {
 
   return (
     <>
-      <PageHeader title="Unified Inbox" description={list.data ? `${list.data.unread} unread campaign replies across all mailboxes` : "Replies to your campaigns from every connected mailbox."} />
+      <PageHeader title="Unified Inbox" description={list.data ? `${list.data.unread} unread campaign replies across all mailboxes` : "Replies to your campaigns from every connected mailbox."} actions={<ReplySyncControl />} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -288,7 +289,7 @@ export default function InboxPageView() {
         <EmptyState
           icon={Inbox}
           title={view === "all" && !q && !mailbox ? "No replies yet" : "Nothing here"}
-          description={view === "all" && !q && !mailbox ? "Replies to your campaigns appear here as mailboxes sync (every 2 minutes)." : "Try another view or search."}
+          description={view === "all" && !q && !mailbox ? "Replies to your campaigns appear here within about a minute while this page is open." : "Try another view or search."}
         />
       ) : (
         <div className="grid overflow-hidden rounded-xl border bg-card lg:h-[calc(100vh-14rem)] lg:grid-cols-[22rem_minmax(0,1fr)]">
