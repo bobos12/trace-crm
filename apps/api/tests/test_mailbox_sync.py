@@ -47,7 +47,7 @@ def test_connection_failure_backs_off_then_recovers(client, server, db, monkeypa
         raise ConnectionRefusedError("imap down")
 
     monkeypatch.setattr(imaplib, "IMAP4_SSL", down)
-    r = inbound.sync_mailbox(mid)
+    assert "ConnectionRefusedError" in inbound.sync_mailbox(mid)["error"]
     a = acct(db, mid)
     assert a.sync_failures == 1 and a.status == "connected" and a.sync_started_at is None
     assert timedelta(minutes=14) < a.sync_retry_at - utcnow() <= timedelta(minutes=15)
@@ -121,3 +121,29 @@ def test_sync_many_caps_the_mailboxes_per_call_and_staggers_logins(client, serve
     assert sleeps == []
     assert inbound.sync_many(min_interval=None)["synced"] == 2
     assert sleeps == [inbound.STAGGER_SECONDS]  # one pause between the two sign-ins
+
+
+def test_inbox_sync_endpoint_throttles_across_tabs(client, server, db):  # noqa: F811
+    mid = connect(client).json()["id"]
+    inbound.sync_mailbox(mid)
+    logins = imap_logins(server)
+    r = client.post("/api/inbox/sync")  # synced a moment ago: a second tab costs no login
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["synced"] == 0 and body["last_synced_at"] and body["backing_off"] == 0 and body["needs_reconnect"] == 0
+    assert imap_logins(server) == logins
+
+    db.execute(EmailAccount.__table__.update().values(last_synced_at=utcnow() - timedelta(seconds=20)))
+    db.commit()
+    assert client.post("/api/inbox/sync").json()["synced"] == 0  # 20 s ago: still within the automatic interval
+    assert client.post("/api/inbox/sync", params={"force": True}).json()["synced"] == 1  # "Sync now"
+    assert imap_logins(server) == logins + 1
+
+
+def test_inbox_sync_endpoint_reports_backoff_and_needs_sign_in(client, server, app):  # noqa: F811
+    from fastapi.testclient import TestClient
+
+    connect(client)
+    server.password = "changed"
+    assert client.post("/api/inbox/sync").json()["needs_reconnect"] == 1
+    assert TestClient(app).post("/api/inbox/sync").status_code == 401

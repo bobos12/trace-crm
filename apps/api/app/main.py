@@ -98,6 +98,7 @@ def create_app() -> FastAPI:
         email_accounts,
         imports,
         inbox,
+        mail_sync,
         notifications,
         opportunities,
         subscriptions,
@@ -108,7 +109,7 @@ def create_app() -> FastAPI:
     )
     from app.api.routes import settings as settings_routes
 
-    for module in (auth, dashboard, contacts, companies, settings_routes, email_accounts, campaigns, inbox, crm,
+    for module in (auth, dashboard, contacts, companies, settings_routes, email_accounts, campaigns, mail_sync, inbox, crm,
                    opportunities, notifications, suppressions, analytics, unsubscribe, cron, imports, video_assets, tracking,
                    subscriptions):
         app.include_router(module.router)
