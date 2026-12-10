@@ -7,14 +7,15 @@ message and campaign-contact → effects under a row lock (stop the sequence, su
 import email
 import logging
 import re
+import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from email import policy
 from email.message import EmailMessage
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 
 import nh3
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -334,32 +335,120 @@ def current_error(account: EmailAccount) -> str | None:
     return account.last_error
 
 
-def sync_mailbox(account_id: uuid.UUID) -> dict:
-    """Pull and process new inbound mail for one mailbox. The cursor only advances after a commit."""
+# --- sync -----------------------------------------------------------------------------------------
+
+SYNCABLE = ("connected", "error")  # auth_error waits for a reconnect: no more sign-in attempts until then
+# A claim older than this is abandoned (the run crashed or the function was killed). Longer than the 300 s function
+# limit, so a run that is still alive never loses its claim.
+SYNC_CLAIM_TTL = timedelta(minutes=6)
+# After a failed sync the mailbox waits 15 min, then 30, 60, ... up to 4 h, instead of logging in every minute:
+# repeated failed IMAP logins can get a Hostinger account blocked.
+BACKOFF_BASE = timedelta(minutes=15)
+BACKOFF_MAX = timedelta(hours=4)
+
+
+def backoff_for(failures: int) -> timedelta:
+    return min(BACKOFF_BASE * 2 ** max(failures - 1, 0), BACKOFF_MAX)
+
+
+def claim(db: Session, account_id: uuid.UUID, *, min_interval: timedelta | None = None,
+          ignore_backoff: bool = False) -> bool:
+    """Atomically claim a mailbox for one sync run. False when it is not syncable, another run holds a live claim,
+    it is backing off after a failure, or it synced within ``min_interval``. Commits."""
+    now = utcnow()
+    conds = [EmailAccount.id == account_id, EmailAccount.status.in_(SYNCABLE),
+             or_(EmailAccount.sync_started_at.is_(None), EmailAccount.sync_started_at < now - SYNC_CLAIM_TTL)]
+    if not ignore_backoff:
+        conds.append(or_(EmailAccount.sync_retry_at.is_(None), EmailAccount.sync_retry_at <= now))
+    if min_interval:
+        conds.append(or_(EmailAccount.last_synced_at.is_(None), EmailAccount.last_synced_at <= now - min_interval))
+    got = db.execute(update(EmailAccount).where(*conds).values(sync_started_at=now).returning(EmailAccount.id)
+                     .execution_options(synchronize_session=False)).first()
+    db.commit()
+    return got is not None
+
+
+def _sync_failed(db: Session, account: EmailAccount, exc: Exception) -> dict:
+    account.last_error, account.last_error_at = str(exc)[:2000], utcnow()
+    if isinstance(exc, ProviderAuthError):  # e.g. the mailbox password changed: needs a reconnect
+        mailbox_alerts.mark_auth_error(db, account, str(exc))
+    account.sync_failures = (account.sync_failures or 0) + 1
+    account.sync_retry_at = utcnow() + backoff_for(account.sync_failures)
+    account.sync_started_at = None
+    db.commit()
+    return {"processed": 0, "error": str(exc), "retry_at": account.sync_retry_at.isoformat()}
+
+
+def sync_mailbox(account_id: uuid.UUID, *, min_interval: timedelta | None = None,
+                 ignore_backoff: bool = False) -> dict:
+    """Pull and process new inbound mail for one mailbox. The cursor only advances after a commit. Safe to call
+    from any number of places at once: a mailbox is claimed first and skipped when the claim fails."""
+    started = time.monotonic()
     with SessionLocal() as db:
-        account = db.get(EmailAccount, account_id)
-        if account is None or account.status in ("disconnected", "paused"):
+        if not claim(db, account_id, min_interval=min_interval, ignore_backoff=ignore_backoff):
             return {"processed": 0, "skipped": True}
+        account = db.get(EmailAccount, account_id)
+        assert account is not None
+        fetched = processed = 0
         try:
             items, cursor = get_provider(account).fetch_new(account.sync_cursor)
-        except ProviderError as exc:
-            account.last_error, account.last_error_at = str(exc)[:2000], utcnow()
-            if isinstance(exc, ProviderAuthError):  # e.g. the mailbox password changed: needs a reconnect
-                mailbox_alerts.mark_auth_error(db, account, str(exc))
+            fetched = len(items)
+            for item in items:
+                if process(db, account, item) is not None:
+                    processed += 1
+            account.sync_cursor, account.last_synced_at = cursor, utcnow()
+            account.sync_failures, account.sync_retry_at, account.sync_started_at = 0, None, None
+            # a successful sync supersedes an earlier sync failure; auth errors keep their own status until reconnect
+            if account.last_error and account.status != "auth_error":
+                account.last_error = account.last_error_at = None
             db.commit()
-            return {"processed": 0, "error": str(exc)}
-        processed = 0
-        for item in items:
-            if process(db, account, item) is not None:
-                processed += 1
-        account.sync_cursor, account.last_synced_at = cursor, utcnow()
-        # a successful sync supersedes an earlier sync failure; auth errors keep their own status until reconnect
-        if account.last_error and account.status != "auth_error":
-            account.last_error = account.last_error_at = None
-        db.commit()
-    if processed:
-        log(logger, logging.INFO, "mailbox_synced", mailbox_id=str(account_id), processed=processed)
+        except Exception as exc:  # noqa: BLE001 - any failure backs the mailbox off; one bad mailbox never stops the rest
+            if not isinstance(exc, ProviderError):
+                logger.exception("mailbox_sync_crashed", extra={"mailbox_id": str(account_id)})
+            db.rollback()
+            account = db.get(EmailAccount, account_id)
+            assert account is not None
+            out = _sync_failed(db, account, exc)
+            log(logger, logging.WARNING, "mailbox_sync", mailbox_id=str(account_id), error=out["error"][:300],
+                failures=account.sync_failures, retry_at=out["retry_at"], ms=int((time.monotonic() - started) * 1000))
+            return out
+    log(logger, logging.INFO, "mailbox_sync", mailbox_id=str(account_id), fetched=fetched, processed=processed,
+        ms=int((time.monotonic() - started) * 1000))
     return {"processed": processed}
+
+
+STAGGER_SECONDS = 1.0  # between two mail-server logins in one run: never every mailbox in the same second
+
+
+def sync_many(*, min_interval: timedelta | None, max_mailboxes: int | None = None,
+              budget_seconds: float | None = None) -> dict:
+    """Sync due mailboxes one at a time (concurrency 1), least recently synced first. Stops after ``max_mailboxes``
+    sign-ins or once ``budget_seconds`` have passed; the rest are left for the next call."""
+    started = time.monotonic()
+    now = utcnow()
+    with SessionLocal() as db:
+        stmt = select(EmailAccount.id).where(
+            EmailAccount.status.in_(SYNCABLE),
+            or_(EmailAccount.sync_retry_at.is_(None), EmailAccount.sync_retry_at <= now),
+            or_(EmailAccount.sync_started_at.is_(None), EmailAccount.sync_started_at < now - SYNC_CLAIM_TTL))
+        if min_interval:
+            stmt = stmt.where(or_(EmailAccount.last_synced_at.is_(None), EmailAccount.last_synced_at <= now - min_interval))
+        ids = list(db.scalars(stmt.order_by(EmailAccount.last_synced_at.asc().nulls_first())))
+    out = {"synced": 0, "processed": 0, "errors": 0, "remaining": 0}
+    for n, account_id in enumerate(ids):
+        if (max_mailboxes is not None and out["synced"] >= max_mailboxes) or \
+                (budget_seconds is not None and time.monotonic() - started >= budget_seconds):
+            out["remaining"] = len(ids) - n
+            break
+        if out["synced"]:
+            time.sleep(STAGGER_SECONDS)
+        r = sync_mailbox(account_id, min_interval=min_interval)
+        if r.get("skipped"):
+            continue  # another run claimed it in the meantime: no login happened
+        out["synced"] += 1
+        out["processed"] += r.get("processed", 0)
+        out["errors"] += 1 if r.get("error") else 0
+    return out
 
 
 def build_simulated_reply(sent: SentMessage, body: str, *, kind: str = "reply", from_name: str | None = None,

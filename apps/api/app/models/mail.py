@@ -78,6 +78,10 @@ class EmailAccount(UUIDPk, Timestamps, Base):
     signature_link: Mapped[str | None] = mapped_column(Text)
     sync_cursor: Mapped[str | None] = mapped_column(Text)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # reply sync: a time-limited claim (expires on its own if a run crashes) and exponential backoff after failures
+    sync_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sync_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    sync_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
     circuit_open_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

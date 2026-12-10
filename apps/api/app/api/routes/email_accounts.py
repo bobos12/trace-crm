@@ -196,6 +196,7 @@ def google_callback(request: Request, code: str | None = None, state: str | None
             db.add(account)
         google_oauth.store_tokens(account, tokens)
         account.status = "connected"
+        account.sync_failures, account.sync_retry_at = 0, None  # a reconnect or resume retries reply sync right away
         account.consecutive_failures, account.circuit_open_until = 0, None
         account.last_error = account.last_error_at = None
         if created or account.sync_cursor is None:
@@ -237,6 +238,7 @@ def create_sandbox(body: SandboxCreate, request: Request, user: User = Depends(a
     account = existing or EmailAccount(provider="sandbox", email=email_addr)
     account.display_name = (body.display_name or "").strip() or None
     account.status = "connected"
+    account.sync_failures, account.sync_retry_at = 0, None  # a reconnect or resume retries reply sync right away
     account.daily_limit = d.get("daily_limit_per_mailbox", 30)
     account.min_interval_seconds = d.get("min_interval_seconds", 120)
     account.schedule = dict(d.get("schedule") or account.schedule or {})
@@ -292,6 +294,7 @@ def connect_smtp(body: SmtpConnectIn, request: Request, user: User = Depends(adm
     if body.display_name is not None or not existing:
         account.display_name = (body.display_name or "").strip() or None
     account.server, account.password_enc, account.status = server, password_enc, "connected"
+    account.sync_failures, account.sync_retry_at = 0, None  # a reconnect or resume retries reply sync right away
     account.consecutive_failures, account.circuit_open_until = 0, None
     account.last_error = account.last_error_at = None
     if not existing:
@@ -381,6 +384,7 @@ def resume_account(account_id: uuid.UUID, request: Request, user: User = Depends
     if a.status == "auth_error":
         raise HTTPException(409, "This mailbox needs to be reconnected (authorization expired)")
     a.status, a.consecutive_failures, a.circuit_open_until = "connected", 0, None
+    a.sync_failures, a.sync_retry_at = 0, None  # a reconnect or resume retries reply sync right away
     audit(db, user, "mailbox.resumed", "email_account", a.id, request)
     db.commit()
     return _out(db, [a])[0]

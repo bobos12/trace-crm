@@ -4,12 +4,8 @@
 import logging
 from datetime import timedelta
 
-from sqlalchemy import or_, select
-
 from app.core.db import SessionLocal
 from app.core.logging import log
-from app.models import EmailAccount
-from app.models.base import utcnow
 from app.services import campaigns as campaign_service
 from app.services import daily_summary, inbound, reminders, sending, tracking
 
@@ -34,13 +30,8 @@ def sync_audiences() -> int:
 
 
 def sync_due(force: bool = False) -> int:
-    cutoff = utcnow() - SYNC_EVERY
-    with SessionLocal() as db:
-        stmt = select(EmailAccount.id).where(EmailAccount.status.in_(("connected", "error")))
-        if not force:
-            stmt = stmt.where(or_(EmailAccount.last_synced_at.is_(None), EmailAccount.last_synced_at <= cutoff))
-        ids = list(db.scalars(stmt))
-    return sum(inbound.sync_mailbox(i).get("processed", 0) for i in ids)
+    """Every due mailbox (claimed one at a time, failing ones backed off; see inbound.sync_many)."""
+    return inbound.sync_many(min_interval=None if force else SYNC_EVERY)["processed"]
 
 
 def complete_finished() -> int:
