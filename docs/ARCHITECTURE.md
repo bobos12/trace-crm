@@ -88,11 +88,50 @@ The worker *containers* are still separate services built from the same image.
 
 ## 5. Reply sync
 
-`sync_mailbox` (every 2 min per mailbox) pulls new inbound messages, fetches raw MIME, parses with the
+`sync_mailbox` pulls new inbound messages, fetches raw MIME, parses with the
 stdlib `email` package, dedupes on `(email_account_id, provider_message_id)`, classifies (bounce DSN,
 auto-reply, unsubscribe request, human reply), matches to a campaign-contact by provider thread id →
 `In-Reply-To/References` → sender address, then under a row lock marks the campaign-contact replied and
 cancels pending scheduled messages. Bounces suppress the address; unsubscribe replies suppress globally.
+
+**When mailboxes are checked.**
+- **Open page (main path):** Unified Inbox and Engaged Prospects call `POST /api/inbox/sync` on load and every
+  60 s while the tab is visible and someone is active. It stops after 10 idle minutes (`providers.tsx`), so an
+  unattended tab never keeps Neon awake. The "Sync now" button sends `force=true`.
+- **Fallback:** the engine pass (`GET /api/cron/engine`, cron-job.org every 10 min 6:00–13:00 LA on weekdays, hourly
+  otherwise, plus Vercel's daily cron) syncs any mailbox not checked in 2 min. That catches replies that arrive
+  while nobody has the app open.
+- **No push.** Hostinger IMAP can't push to a serverless host: IMAP IDLE needs a connection held open all the
+  time. Gmail push (Pub/Sub) was left out: it needs a billing account, and every incoming email would wake Neon.
+
+**Incremental and safe to run often.**
+- Each IMAP sync opens only INBOX, read-only. It fetches UIDs above the `UIDVALIDITY:UID` cursor (at most 100 per
+  pass), then logs out. A new UIDVALIDITY restarts from "now".
+- Before checking a mailbox, a sync claims it (atomic `UPDATE … sync_started_at`). The claim expires after 6 min,
+  longer than the 300 s function limit, so a crashed run never leaves a mailbox locked.
+- Mailboxes are checked one at a time, least recently synced first, 1 s apart.
+- `/api/inbox/sync` checks at most 5 mailboxes and starts none after 20 s. The rest wait for the next call.
+- A mailbox checked in the last 45 s is skipped (15 s for Sync now). Any number of open tabs costs at most one
+  IMAP login per mailbox per interval.
+- **Failures back off:** a failed sync waits 15 min, then 30, 60, … up to 4 h. A rejected login marks the mailbox
+  `auth_error`, which stops all attempts and alerts admins until someone reconnects it. Repeated failed logins can
+  get a Hostinger account blocked. Reconnect and Resume clear the backoff.
+- Every run logs `mailbox_sync` (fetched, processed, ms) or the error and retry time.
+
+"Engaged" is not stored. Engaged Prospects computes it from replies, clicks and site events when the page
+loads, so a reply counts as soon as it is synced.
+
+**Free-tier impact.** One open tab costs about 60 small function calls an hour on Vercel Hobby (1M a month).
+Each call takes about 1–2 s per mailbox. While a tab is open, Neon is already awake for the inbox list, so this
+adds next to nothing to the 100 CU-hour month. With no tab open, nothing changes compared to before.
+
+**Testing.** Run `pytest tests/test_mailbox_sync.py`. Live: open the Unified Inbox, reply to a campaign email
+from another address, and the reply appears within about a minute ("Replies synced …" in the header). Sync
+now checks immediately.
+
+**Setup.** No new env vars or external services. Run migration `c3f7a9d14e62`
+(`DATABASE_URL=<DATABASE_URL_UNPOOLED> python -m alembic upgrade head` from `apps/api`) **before** deploying
+this API version.
 
 ## 6. Engagement tracking
 
