@@ -125,3 +125,45 @@ def test_turning_take_over_on_moves_current_prospects(client, db, outbox, compli
     assert cc.status == "stopped" and cc.stop_reason == campaign_service.MOVED
     copy = client.post(f"/api/campaigns/{follow}/duplicate").json()
     assert copy["take_over_prospects"] is True
+
+
+def test_new_follow_up_in_the_old_campaign_never_reaches_a_taken_over_prospect(client, db, outbox, compliance):  # noqa: F811
+    """The California / "one bond" case: the prospect had finished the generic campaign when the engaged campaign took
+    them over, so take-over left that enrollment alone; adding a follow-up to the generic campaign then reopened it,
+    and they got the follow-up a second time."""
+    from tests.test_sending import STEPS, due_now
+
+    mid = setup_mailbox(client, db)
+    clicked, other = make_contacts(client, "clicked@acmebail.com", "other@acmebail.com")
+    generic = setup_campaign(client, mid, [clicked, other], steps=STEPS[:1], name="Generic",
+                             cross_campaign_cooldown_days=0)
+    assert sending.send_due() == {"sent": 2}  # one step: both finish it
+    _click(db, clicked, generic)
+    follow = setup_campaign(client, mid, [clicked], steps=FOLLOW_UP, name="Engaged", take_over_prospects=True,
+                            cross_campaign_cooldown_days=0)
+    assert sending.send_due() == {"sent": 1}
+
+    from app.workers import engine
+    engine.complete_finished()
+    assert client.get(f"/api/campaigns/{generic}").json()["status"] == "completed"
+    [first] = client.get(f"/api/campaigns/{generic}").json()["steps"]
+    one_bond = {"subject": "one bond", "body": "Hi {{first_name}}, one bond pays for it.", "reply_in_thread": False}
+    r = client.put(f"/api/campaigns/{generic}/steps", json={"steps": [first, one_bond]})
+    assert r.status_code == 200, r.text
+
+    db.expire_all()
+    rows = {str(cc.contact_id): cc for cc in db.scalars(select(CampaignContact).where(
+        CampaignContact.campaign_id == uuid.UUID(generic)))}
+    assert rows[other].status == "active"
+    assert rows[clicked].status == "completed"  # not reopened: the engaged campaign has them
+
+    # an enrollment reopened before this fix is stopped at sending time instead
+    rows[clicked].status = "active"
+    db.commit()
+    due_now(db, uuid.UUID(generic))
+    assert sending.send_due() == {"sent": 1, campaign_service.MOVED: 1}
+    db.expire_all()
+    assert db.get(CampaignContact, rows[clicked].id).stop_reason == campaign_service.MOVED
+    subjects = list(db.scalars(select(SentMessage.subject).where(SentMessage.to_email == "clicked@acmebail.com")))
+    assert "one bond" not in subjects and len(subjects) == 2
+    assert follow

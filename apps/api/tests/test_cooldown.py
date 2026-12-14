@@ -192,3 +192,38 @@ def test_business_days_skip_the_weekend():
     la_fri = datetime(2026, 12, 5, 7, 0, tzinfo=UTC)
     assert add_delay(la_fri, 3, business_days=True, tz_name="America/Los_Angeles",
                      sending_days={0, 1, 2, 3, 4}) == datetime(2026, 12, 10, 7, 0, tzinfo=UTC)
+
+
+def test_the_same_email_typed_again_is_still_the_same_email(client, db, outbox, compliance):  # noqa: F811
+    """A follow-up typed into each campaign separately differs in spacing or case, not to the prospect."""
+    mid = setup_mailbox(client, db)
+    [shared] = make_contacts(client, "shared@acmebail.com")
+    same_subject = [{"subject": "One  Bond ", "body": "Hi {{first_name}}, something else entirely."}]
+    setup_campaign(client, mid, [shared], steps=[{"subject": "one bond", "body": "Hi {{first_name}}, one bond."}],
+                   name="California", cross_campaign_cooldown_days=0)
+    setup_campaign(client, mid, [shared], steps=same_subject, name="Arizona", cross_campaign_cooldown_days=0)
+    assert sending.send_due() == {"sent": 1, "already_received": 1}
+    assert _sent_to(db, "shared@acmebail.com") == 1
+
+
+def test_a_follow_up_never_goes_out_without_a_subject(client, db, outbox, compliance):  # noqa: F811
+    from tests.test_sending import STEPS, due_now
+
+    mid = setup_mailbox(client, db)
+    [lead] = make_contacts(client, "lead@acmebail.com")
+    cid = setup_campaign(client, mid, [lead])
+    steps = client.get(f"/api/campaigns/{cid}").json()["steps"]
+    # a running campaign can't save a new-thread follow-up without a subject
+    blank = {**steps[1], "reply_in_thread": False, "subject": "  "}
+    r = client.put(f"/api/campaigns/{cid}/steps", json={"steps": [steps[0], blank]})
+    assert r.status_code in (400, 409, 422) and "needs a subject" in r.text
+
+    assert sending.send_due() == {"sent": 1}
+    # the thread's subject went missing: the threaded follow-up still has one
+    db.execute(update(CampaignContact).values(first_subject=None))
+    db.commit()
+    due_now(db, cid)
+    assert sending.send_due() == {"sent": 1}
+    subjects = list(db.scalars(select(SentMessage.subject).where(SentMessage.to_email == "lead@acmebail.com")
+                               .order_by(SentMessage.sent_at)))
+    assert subjects[1] == f"Re: {subjects[0]}" and subjects[0].strip()

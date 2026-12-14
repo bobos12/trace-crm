@@ -13,8 +13,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.models import Campaign, CampaignContact, ScheduledMessage, SentMessage, SequenceStep
 from app.services.scheduling import add_delay, business_days_ago
@@ -68,22 +68,65 @@ def recent_other_sends(db: Session, campaign_id: uuid.UUID, contact_ids: list[uu
     return {r.contact_id: RecentSend(r.sent_at, r.campaign_id, r.name) for r in rows}
 
 
+def _norm(col):
+    """Text compared the way a reader sees it: case, spacing and line breaks don't make it a different email."""
+    return func.lower(func.btrim(func.regexp_replace(col, r"\s+", " ", "g")))
+
+
+def _norm_text(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+def _own_subject(step: SequenceStep) -> bool:
+    """The step goes out under its own subject line (step 1, or a follow-up that starts a new thread)."""
+    return step.position == 1 or not step.reply_in_thread
+
+
 def already_received(db: Session, campaign_id: uuid.UUID, contact_ids: list[uuid.UUID], step: SequenceStep
                      ) -> set[uuid.UUID]:
-    """Prospects another campaign already sent this exact email to (same subject and body as ``step``).
+    """Prospects another campaign already sent this email to.
 
     Several campaigns share the same emails (one per state, say), and a prospect can be in more than one of them: the
-    cooldown only spaces the emails out, so without this check the same email would arrive again a few days later."""
+    cooldown only spaces the emails out, so without this check the same email would arrive again a few days later.
+    The same email means the same body, or the same subject line (for emails that have their own subject), ignoring
+    case and spacing: a follow-up typed again in another campaign is still the email the prospect already has."""
     if not contact_ids:
+        return set()
+    other = aliased(SequenceStep)
+    same = []
+    if body := _norm_text(step.body):
+        same.append(_norm(other.body) == body)
+    if _own_subject(step) and (subject := _norm_text(step.subject)):
+        same.append(and_(or_(other.position == 1, other.reply_in_thread.is_(False)), _norm(other.subject) == subject))
+    if not same:
         return set()
     return set(db.scalars(
         select(SentMessage.contact_id).distinct()
         .join(ScheduledMessage, ScheduledMessage.id == SentMessage.scheduled_message_id)
-        .join(SequenceStep, SequenceStep.id == ScheduledMessage.sequence_step_id)
+        .join(other, other.id == ScheduledMessage.sequence_step_id)
         .where(SentMessage.contact_id.in_(contact_ids), SentMessage.kind == "sequence",
-               SentMessage.campaign_id.is_not(None), SentMessage.campaign_id != campaign_id,
-               SequenceStep.subject == step.subject, SequenceStep.body == step.body)
+               SentMessage.campaign_id.is_not(None), SentMessage.campaign_id != campaign_id, or_(*same))
     ))
+
+
+def taken_over(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """Prospects another campaign took over (an engaged-prospects follow-up with ``take_over_prospects``): contact id
+    -> that campaign's name. From then on their emails come only from there, so this campaign sends them nothing,
+    even after it reopens for new follow-ups. Prospects removed from the take-over campaign by hand are not counted."""
+    if not contact_ids or campaign.take_over_prospects:
+        return {}
+    rows = db.execute(
+        select(CampaignContact.contact_id, Campaign.name)
+        .join(Campaign, Campaign.id == CampaignContact.campaign_id)
+        .where(CampaignContact.contact_id.in_(contact_ids), CampaignContact.campaign_id != campaign.id,
+               CampaignContact.status != "removed", Campaign.take_over_prospects.is_(True),
+               Campaign.deleted_at.is_(None))
+        .order_by(CampaignContact.contact_id, CampaignContact.created_at)
+    ).all()
+    out: dict[uuid.UUID, str] = {}
+    for cid, name in rows:
+        out.setdefault(cid, name)
+    return out
 
 
 def other_send_in_flight(db: Session, campaign_id: uuid.UUID, contact_id: uuid.UUID) -> bool:

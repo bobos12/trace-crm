@@ -138,10 +138,21 @@ def render_step(db: Session, campaign: Campaign, step: SequenceStep, cc: Campaig
                 mailbox: EmailAccount | None = None) -> Rendered:
     """Render a step for one lead. Raises MissingVariables rather than sending a broken email."""
     unsub = unsubscribe_url(contact.id, campaign.id)
-    threaded = step.position > 1 and step.reply_in_thread and cc.first_subject
+    first_subject = cc.first_subject
+    if step.position > 1 and step.reply_in_thread and not (first_subject or "").strip():
+        # the thread's subject wasn't recorded: take it from the first email this campaign sent them, so the reply
+        # never goes out without a subject
+        first_subject = db.scalar(
+            select(SentMessage.subject).where(SentMessage.campaign_id == campaign.id, SentMessage.contact_id == contact.id,
+                                              SentMessage.kind == "sequence", SentMessage.subject != "")
+            .order_by(SentMessage.sent_at).limit(1))
+    threaded = step.position > 1 and step.reply_in_thread and bool((first_subject or "").strip())
     subject_tpl = step.subject
+    if step.position > 1 and step.reply_in_thread and not threaded:
+        first = next((s for s in campaign.steps if s.position == 1), None)
+        subject_tpl = first.subject if first else step.subject  # nothing to reply to: a new thread under step 1's subject
     if threaded:
-        base = cc.first_subject or ""
+        base = first_subject or ""
         subject_tpl = base if base.lower().startswith("re:") else f"Re: {base}"
     rendered = render_email(
         subject_tpl if not threaded else "", step.body, contact_variables(db, contact),
@@ -368,6 +379,15 @@ def _reserve(sm_id: uuid.UUID) -> _Reserved | str:
                          "from another campaign", None, campaign_id=str(campaign.id))
             db.commit()
             return cooldown.ALREADY_RECEIVED
+        if owner := cooldown.taken_over(db, campaign, [contact.id]).get(contact.id):
+            # an engaged-prospects campaign took them over: its emails replace this campaign's, whatever path
+            # (a reopened campaign, a new follow-up) brought them back here
+            sm.status, sm.last_error = "cancelled", f"Not sent: moved to campaign “{owner}”"[:500]
+            cc.status, cc.stop_reason, cc.next_send_at = "stopped", campaign_service.MOVED, None
+            log_activity(db, contact.id, "campaign", f"Moved to campaign “{owner}”: no more emails from “{campaign.name}”",
+                         None, campaign_id=str(campaign.id))
+            db.commit()
+            return campaign_service.MOVED
         if days := campaign.cross_campaign_cooldown_days:
             tz = cooldown.tz_of(campaign)
             recent = cooldown.recent_other_sends(db, campaign.id, [contact.id], cooldown.since(now, days, tz)).get(contact.id)
@@ -429,6 +449,11 @@ def _reserve(sm_id: uuid.UUID) -> _Reserved | str:
                          None, campaign_id=str(campaign.id))
             db.commit()
             return "missing_variables"
+        if not rendered.subject.strip():
+            # never sent without a subject line; waits (visibly) until the step gets one
+            problem = f"Step {step.position} has no subject line: add one, or send it as a reply in the same thread"
+            campaign.last_error = problem
+            return defer(now + timedelta(hours=1), problem)
         # per-recipient tracked links (and the open pixel, when on); a retry reuses the same tokens
         rendered = tracking.apply_to_email(db, rendered, sm, contact.id)
 

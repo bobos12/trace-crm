@@ -524,6 +524,16 @@ def replace_steps(db: Session, campaign: Campaign, steps: list[dict]) -> None:
                 data["video_link_url"] = video_assets.clean_link(data.get("video_link_url")) or asset.link_url
             except video_assets.VideoError as exc:
                 raise CampaignError(f"Step {i}: {exc}") from exc
+    if campaign.status != "draft":
+        # a running campaign sends new or edited steps without going through the start checks again: an email that
+        # starts its own thread must have a subject, or it would go out as "(no subject)"
+        for i, data in enumerate(steps, start=1):
+            if finished and data.get("id") in existing:
+                continue
+            own_thread = i == 1 or not data.get("reply_in_thread", True)
+            if own_thread and not (data.get("subject") or "").strip():
+                raise CampaignError("Step 1 needs a subject line" if i == 1 else
+                                    f"Step {i} is sent as a new thread and needs a subject")
     # move existing positions out of the way to satisfy the unique (campaign, position) constraint
     for s in existing.values():
         s.position = -s.position - 1000
@@ -600,10 +610,12 @@ def continue_finished(db: Session, campaign: Campaign) -> int:
         .with_for_update(of=CampaignContact)).all()
     schedule = campaign.schedule or {}
     steps = {s.position: s for s in campaign.steps}
+    # prospects an engaged-prospects campaign took over get its emails instead, so they stay finished here
+    taken = cooldown.taken_over(db, campaign, [cc.contact_id for cc, _, _ in rows])
     reopened = 0
     for cc, tz_name, at in rows:
         nxt = steps.get(cc.current_step + 1)
-        if nxt is None:
+        if nxt is None or cc.contact_id in taken:
             continue
         tz = tz_name if schedule.get("use_recipient_timezone") else schedule.get("timezone")
         due = add_delay(at or now, nxt.delay_days, business_days=nxt.business_days, tz_name=tz,
