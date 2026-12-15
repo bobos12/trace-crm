@@ -305,9 +305,9 @@ def test_summary_leaves_out_prospects_missing_merge_data(client, db, outbox):
     db.commit()
     s = client.get(f"/api/campaigns/{cid}/recipients-summary").json()
     assert s["eligible"] == 2 and s["missing_data"] == 1 and s["missing_variables"] == {"first_name": 1}
-    # with fallbacks they are sendable again
+    # a fallback ("Hi there") doesn't let them in: every campaign needs a first name and a company name
     client.patch(f"/api/campaigns/{cid}", json={"missing_variable_policy": "fallback", "variable_fallbacks": {"first_name": "there"}})
-    assert client.get(f"/api/campaigns/{cid}/recipients-summary").json()["eligible"] == 3
+    assert client.get(f"/api/campaigns/{cid}/recipients-summary").json()["eligible"] == 2
 
 
 def test_follow_up_added_to_a_completed_campaign_goes_to_non_responders(client, db, outbox):

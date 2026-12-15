@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import AiPersonalization, Campaign, CampaignContact, Contact
 from app.models.base import utcnow
 from app.services import cooldown, sending, video_assets
-from app.services.contacts import suppressed_set, template_variables
+from app.services.contacts import REQUIRED_FIELDS, suppressed_set, template_variables
 from app.services.rendering import MissingVariables, render_email, render_string
 
 CLOSED_STAGES = ("won", "lost", "not_interested")
@@ -24,7 +24,7 @@ def missing_variables(db: Session, campaign: Campaign, contact: Contact) -> list
 def missing_by_contact(db: Session, campaign: Campaign, contacts: list[Contact]) -> dict[uuid.UUID, list[str]]:
     """missing_variables for many prospects at once (one query for approved AI intros instead of one per prospect).
     Only prospects with something missing are in the result."""
-    if not contacts or not campaign.steps:
+    if not contacts:
         return {}
     intros: dict[uuid.UUID, str] = {}
     rows = db.execute(select(AiPersonalization.contact_id, AiPersonalization.final_text).where(
@@ -44,7 +44,7 @@ def missing_by_contact(db: Session, campaign: Campaign, contacts: list[Contact])
 
 
 def _missing(campaign: Campaign, vars_: dict[str, str]) -> list[str]:
-    missing: set[str] = set()
+    missing = {f for f in REQUIRED_FIELDS if not (vars_.get(f) or "").strip()}
     for s in campaign.steps:
         templates = [s.body] + ([s.subject] if s.position == 1 or not s.reply_in_thread else [])
         for tpl in templates:

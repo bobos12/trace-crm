@@ -47,7 +47,7 @@ from app.providers.base import (
 from app.providers.mime import new_message_id
 from app.services import app_settings, cooldown, mailbox_alerts, tracking, video_assets
 from app.services import campaigns as campaign_service
-from app.services.contacts import is_suppressed, log_activity, set_lead_status, template_variables
+from app.services.contacts import is_suppressed, log_activity, missing_required, set_lead_status, template_variables
 from app.services.rendering import MissingVariables, Rendered, render_email, render_string, signature_to_text, uses_signature
 from app.services.scheduling import add_delay, next_joint_window, next_window_start, start_of_local_day
 
@@ -437,11 +437,13 @@ def _reserve(sm_id: uuid.UUID) -> _Reserved | str:
             return defer(mailbox.last_sent_at + timedelta(seconds=mailbox.min_interval_seconds), "minimum spacing")
 
         try:
+            if gaps := missing_required(contact):  # no name or company: never emailed, whatever the template says
+                raise MissingVariables(gaps)
             rendered = render_step(db, campaign, step, cc, contact, mailbox)
         except MissingVariables as exc:
             # The data went missing after enrollment (enrolling already skips these), e.g. the email was edited to use
-            # {{company_name}}. Not a failed send: the prospect leaves the campaign as "missing data" and can be added
-            # back once it's filled in, continuing after the last email they received.
+            # {{company_name}}, or the name was cleared. Not a failed send: the prospect leaves the campaign as "missing
+            # data" and can be added back once it's filled in, continuing after the last email they received.
             sm.status, sm.last_error = "cancelled", f"Not sent: {exc}"
             cc.status, cc.stop_reason, cc.next_send_at = "removed", campaign_service.MISSING_DATA, None
             log_activity(db, contact.id, "campaign",

@@ -34,6 +34,14 @@ def sync_due(force: bool = False) -> int:
     return inbound.sync_many(min_interval=None if force else SYNC_EVERY)["processed"]
 
 
+def leave_out_missing_data() -> int:
+    """Prospects in a campaign without a first name or company name leave it for the Missing data list."""
+    with SessionLocal() as db:
+        n = campaign_service.leave_out_missing_data(db)
+        db.commit()
+        return n
+
+
 def complete_finished() -> int:
     """Running campaigns whose last prospects left without a send (replied, bounced, removed...) are completed."""
     with SessionLocal() as db:
@@ -54,6 +62,7 @@ def tick(force_sync: bool = False) -> dict:
     result = {
         "activated": activate_scheduled(),
         "replies": sync_due(force_sync),  # replies first, so they cancel follow-ups before we send
+        "missing_data": leave_out_missing_data(),  # before sending: never emailed without a name or company
         "sends": sending.send_due(),
         "reconciled": sending.reconcile_unknown(),
         "reminders": reminders.tick(),
@@ -62,6 +71,6 @@ def tick(force_sync: bool = False) -> dict:
         "tracking_purged": purge_tracking(),
         "daily_summary": daily_summary.tick(),
     }
-    if result["activated"] or result["replies"] or result["sends"] or result["reminders"] or result["audience"]:
+    if result["activated"] or result["replies"] or result["missing_data"] or result["sends"] or result["reminders"] or result["audience"]:
         log(logger, logging.INFO, "engine_tick", **{k: v for k, v in result.items() if v})
     return result

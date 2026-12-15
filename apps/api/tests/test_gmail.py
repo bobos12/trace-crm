@@ -248,7 +248,7 @@ def _campaign(client, db, mailbox_id):
     client.patch(f"/api/email-accounts/{mailbox_id}", json={"schedule": ALWAYS})
     db.execute(EmailAccount.__table__.update().values(min_interval_seconds=0))
     db.commit()
-    contact = client.post("/api/contacts", json={"email": "owner@acmebail.com", "first_name": "Ann"}).json()
+    contact = client.post("/api/contacts", json={"email": "owner@acmebail.com", "first_name": "Ann", "company_name": "Acme Bail"}).json()
     c = client.post("/api/campaigns", json={"name": "Gmail test", "mailbox_ids": [mailbox_id],
                                             "schedule": {**ALWAYS, "use_recipient_timezone": False}}).json()
     client.put(f"/api/campaigns/{c['id']}/steps", json={"steps": [
@@ -370,7 +370,7 @@ def test_test_only_campaign_sends_from_gmail_only_to_allowlisted_leads(client, g
     client.patch(f"/api/email-accounts/{mid}", json={"schedule": ALWAYS})
     db.execute(EmailAccount.__table__.update().values(min_interval_seconds=0))
     db.commit()
-    ids = [client.post("/api/contacts", json={"email": e, "first_name": n}).json()["id"]
+    ids = [client.post("/api/contacts", json={"email": e, "first_name": n, "company_name": "Acme Bail"}).json()["id"]
            for e, n in (("QA@tracestudio.dev", "Quinn"), ("ops@tracestudio.dev", "Olive"))]
     c = client.post("/api/campaigns", json={"name": "Gmail dry run", "mailbox_ids": [mid],
                                             "schedule": {**ALWAYS, "use_recipient_timezone": False}}).json()
@@ -379,7 +379,7 @@ def test_test_only_campaign_sends_from_gmail_only_to_allowlisted_leads(client, g
         {"delay_days": 1, "body": "Following up", "reply_in_thread": True}]})
 
     # a real prospect enrolled → the campaign cannot start in test-only mode
-    stranger = client.post("/api/contacts", json={"email": "owner@acmebail.com", "first_name": "Ann"}).json()["id"]
+    stranger = client.post("/api/contacts", json={"email": "owner@acmebail.com", "first_name": "Ann", "company_name": "Acme Bail"}).json()["id"]
     client.post(f"/api/campaigns/{c['id']}/contacts", json={"contact_ids": [*ids, stranger]})
     r = client.post(f"/api/campaigns/{c['id']}/start")
     assert r.status_code == 409 and any("1 enrolled prospect(s) are not in ALLOWED_TEST_RECIPIENTS" in p

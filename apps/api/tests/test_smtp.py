@@ -126,7 +126,7 @@ def _campaign(client, db, mailbox_id):
     client.patch(f"/api/email-accounts/{mailbox_id}", json={"schedule": ALWAYS})
     db.execute(EmailAccount.__table__.update().values(min_interval_seconds=0))
     db.commit()
-    contact = client.post("/api/contacts", json={"email": "owner@acmebail.com", "first_name": "Ann"}).json()
+    contact = client.post("/api/contacts", json={"email": "owner@acmebail.com", "first_name": "Ann", "company_name": "Acme Bail"}).json()
     c = client.post("/api/campaigns", json={"name": "SMTP test", "mailbox_ids": [mailbox_id],
                                             "schedule": {**ALWAYS, "use_recipient_timezone": False}}).json()
     client.put(f"/api/campaigns/{c['id']}/steps", json={"steps": [

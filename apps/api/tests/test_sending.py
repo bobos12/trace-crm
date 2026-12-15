@@ -308,30 +308,54 @@ def test_prospects_without_a_name_never_join_a_campaign(client, db, outbox, comp
     assert r["enrolled"] == 0 and r["skipped_missing_fields"] == 1
     r = client.post("/api/contacts/bulk", json={"ids": [nameless], "action": "assign_campaign", "value": cid})
     assert r.status_code == 200 and r.json()["updated"] == 0
+    # even a campaign whose emails don't use {{first_name}}, or that has no emails yet (the setup flow uploads the
+    # list before the emails are written)
     other = client.post("/api/campaigns", json={"name": "Other", "mailbox_ids": [mid]}).json()["id"]
+    assert client.post(f"/api/campaigns/{other}/contacts", json={"contact_ids": [nameless]}).json()["enrolled"] == 0
     client.put(f"/api/campaigns/{other}/steps", json={"steps": [{"subject": "Hello", "body": "Hello there."}]})
-    assert client.post(f"/api/campaigns/{other}/contacts", json={"contact_ids": [nameless]}).json()["enrolled"] == 1
-    r = client.post(f"/api/campaigns/{other}/contacts/bulk", json={"action": "move", "contact_ids": [nameless], "target_campaign_id": cid})
-    assert r.status_code == 200, r.text
-    assert r.json()["enrolled"] == 0 and r.json()["removed_from_source"] == 0  # a move never strands them
+    assert client.post(f"/api/campaigns/{other}/contacts", json={"contact_ids": [nameless]}).json()["enrolled"] == 0
     db.expire_all()
-    # recorded as waiting for data (shown on the campaign, joins once filled in), never as enrolled
-    assert db.execute(select(CampaignContact.status, CampaignContact.stop_reason).where(
-        CampaignContact.campaign_id == cid, CampaignContact.contact_id == nameless)).one() == ("removed", "missing_data")
-    assert db.scalar(select(CampaignContact.status).where(
-        CampaignContact.campaign_id == other, CampaignContact.contact_id == nameless)) == "active"
+    # recorded as waiting for data (shown on the campaign, joins once filled in), never as enrolled or counted
+    for c in (cid, other):
+        assert db.execute(select(CampaignContact.status, CampaignContact.stop_reason).where(
+            CampaignContact.campaign_id == c, CampaignContact.contact_id == nameless)).one() == ("removed", "missing_data")
+    assert client.get(f"/api/campaigns/{other}").json()["stats"]["leads"] == 0
 
     assert sending.send_due().get("missing_variables") is None
     assert db.scalar(select(func.count()).select_from(ScheduledMessage).where(ScheduledMessage.status == "failed")) == 0
 
 
-def test_a_fallback_lets_prospects_without_a_name_in(client, db, outbox, compliance):
+def test_a_fallback_does_not_let_prospects_without_a_name_in(client, db, outbox, compliance):
     mid = setup_mailbox(client, db)
+    [named] = make_contacts(client, "jane@doebail.com")
     nameless = _no_name(client)
     steps = [{"subject": "Quick question", "body": "Hi {{first_name|there}},\n\nAre you taking new clients?"}]
-    setup_campaign(client, mid, [nameless], steps=steps)
+    cid = setup_campaign(client, mid, [named], steps=steps)
+    assert client.post(f"/api/campaigns/{cid}/contacts", json={"contact_ids": [nameless]}).json()["enrolled"] == 0
     assert sending.send_due() == {"sent": 1}
-    assert "Hi there," in sent_files(outbox)[0].get_body(("plain",)).get_content()
+    assert client.get(f"/api/campaigns/{cid}").json()["stats"]["leads"] == 1
+
+
+def test_prospects_already_in_a_campaign_without_a_name_are_taken_out(client, db, outbox, compliance):
+    """Enrolled before the rule (e.g. the Dec 15 list, uploaded before its emails were written): the engine takes
+    them out as missing data before anything is sent, and the campaign counts only who it can email."""
+    mid = setup_mailbox(client, db)
+    ids = make_contacts(client, "jane@doebail.com", "joe@doebail.com")
+    cid = setup_campaign(client, mid, ids)
+    db.execute(Contact.__table__.update().where(Contact.email == "joe@doebail.com").values(first_name=" "))
+    db.commit()
+    from app.workers import engine
+    assert engine.leave_out_missing_data() == 1
+    assert sending.send_due() == {"sent": 1}
+    db.expire_all()
+    assert db.scalar(select(CampaignContact.stop_reason).where(
+        CampaignContact.campaign_id == cid, CampaignContact.contact_id == ids[1])) == "missing_data"
+    assert client.get(f"/api/campaigns/{cid}").json()["stats"]["leads"] == 1
+    # filled in: back in the campaign
+    client.patch(f"/api/contacts/{ids[1]}", json={"first_name": "Joe"})
+    db.expire_all()
+    assert db.scalar(select(CampaignContact.status).where(
+        CampaignContact.campaign_id == cid, CampaignContact.contact_id == ids[1])) == "active"
 
 
 def test_fallback_policy_fills_missing_variable(client, db, outbox, compliance):

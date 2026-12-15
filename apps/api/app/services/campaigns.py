@@ -267,6 +267,29 @@ def complete_finished(db: Session) -> int:
     return sum(maybe_complete(db, c) for c in candidates)
 
 
+def leave_out_missing_data(db: Session, campaign_ids: list[uuid.UUID] | None = None) -> int:
+    """Prospects waiting in a campaign without a first name or company name (they joined before that was required,
+    or the data was cleared since) leave it as "missing data", as enroll_contacts would have left them out: they are
+    not counted as the campaign's prospects, wait on the Missing data list, and readd_filled_in brings them back,
+    after the last email they got, once it is filled in. Returns how many left."""
+    from app.services.audience import no_company_name, no_first_name
+
+    stmt = (select(CampaignContact, Campaign.name).join(Campaign, Campaign.id == CampaignContact.campaign_id)
+            .join(Contact, Contact.id == CampaignContact.contact_id)
+            .where(CampaignContact.status.in_(LIVE), Campaign.deleted_at.is_(None),
+                   Contact.deleted_at.is_(None), or_(no_first_name(), no_company_name())))
+    if campaign_ids is not None:
+        stmt = stmt.where(CampaignContact.campaign_id.in_(campaign_ids))
+    rows = db.execute(stmt.order_by(CampaignContact.id).with_for_update(of=CampaignContact)).all()
+    for cc, name in rows:
+        cc.status, cc.stop_reason, cc.next_send_at, cc.paused_at = "removed", MISSING_DATA, None, None
+        log_activity(db, cc.contact_id, "campaign", f"Taken out of campaign “{name}” until the first name and "
+                     f"company name are filled in", None, campaign_id=str(cc.campaign_id))
+    _cancel_queued(db, [cc.id for cc, _ in rows], "Not sent: missing first name or company name")
+    db.flush()
+    return len(rows)
+
+
 def enroll_contacts(db: Session, campaign: Campaign, contact_ids: list[uuid.UUID], user: User | None,
                     *, reactivate_removed: bool = True) -> dict:
     """Add prospects. Skips the suppressed, invalid emails, closed stages, prospects already in the campaign, and
@@ -679,8 +702,9 @@ def stats(db: Session, campaign_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
     for cid, st, n in db.execute(
         select(CampaignContact.campaign_id, CampaignContact.status, func.count())
         .where(CampaignContact.campaign_id.in_(campaign_ids),
-               # left out for missing data (never sent anything) isn't a prospect of the campaign yet
-               CampaignContact.stop_reason.is_distinct_from(MISSING_DATA))
+               # only who the campaign can email: anyone taken out (by hand, missing data, already sent that
+               # email by another campaign) isn't one of its prospects, as in campaign_reports.analytics
+               CampaignContact.status != "removed")
         .group_by(CampaignContact.campaign_id, CampaignContact.status)
     ):
         out[cid]["leads"] += n

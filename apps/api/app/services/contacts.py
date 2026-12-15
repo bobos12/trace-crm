@@ -163,6 +163,17 @@ def _follow_status_on_board(db: Session, contact: Contact, status: str) -> None:
         opp.closed_at = opp.closed_at or utcnow()
 
 
+# Every campaign needs these, whatever its emails say (even before they are written, and even with a fallback such as
+# "there"): a prospect without them waits on Imported Lists -> Missing data and is never enrolled or emailed. The same
+# two fields as audience.no_first_name / no_company_name.
+REQUIRED_FIELDS = ("first_name", "company_name")
+
+
+def missing_required(contact: Contact) -> list[str]:
+    vars_ = template_variables(contact)
+    return [f for f in REQUIRED_FIELDS if not vars_[f].strip()]
+
+
 def template_variables(contact: Contact) -> dict[str, str]:
     """Variables available to templates for this contact. Values may be empty strings."""
     company = contact.company
