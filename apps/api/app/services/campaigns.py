@@ -695,7 +695,7 @@ def relaunch(db: Session, campaign: Campaign, user: User | None) -> tuple[Campai
 def stats(db: Session, campaign_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
     out: dict[uuid.UUID, dict] = {cid: {"leads": 0, "active": 0, "replied": 0, "completed": 0, "bounced": 0,
                                          "unsubscribed": 0, "sent": 0, "queued": 0, "positive": 0,
-                                         "awaiting_follow_up": 0}
+                                         "awaiting_follow_up": 0, "sent_by_step": {}}
                                   for cid in campaign_ids}
     if not campaign_ids:
         return out
@@ -716,6 +716,14 @@ def stats(db: Session, campaign_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
         .group_by(ScheduledMessage.campaign_id, ScheduledMessage.status)
     ):
         out[cid][st] = n
+    # emails sent per step (1 = the first email, 2+ = follow-ups), keyed by position as text for JSON
+    for cid, pos, n in db.execute(
+        select(ScheduledMessage.campaign_id, SequenceStep.position, func.count())
+        .join(SequenceStep, SequenceStep.id == ScheduledMessage.sequence_step_id)
+        .where(ScheduledMessage.campaign_id.in_(campaign_ids), ScheduledMessage.status == "sent")
+        .group_by(ScheduledMessage.campaign_id, SequenceStep.position)
+    ):
+        out[cid]["sent_by_step"][str(pos)] = n
     for cid, n in db.execute(
         select(EmailEvent.campaign_id, func.count()).where(
             EmailEvent.campaign_id.in_(campaign_ids), EmailEvent.type == "positive_reply")

@@ -5,12 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, MailPlus, MoreHorizontal, Pause, Play, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarDays, MailPlus, MoreHorizontal, Pause, Play, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ConfirmDialog, EmptyState, ErrorState, PageHeader, StatusBadge } from "@/components/common";
+import { ConfirmDialog, EmptyState, ErrorState, NativeSelect, PageHeader, StatusBadge } from "@/components/common";
 import { NewCampaignDialog } from "@/components/campaign/new-campaign-dialog";
 import { SendConfirmDialog } from "@/components/campaign/send-confirm-dialog";
 import { useCanWrite } from "@/components/app-shell";
@@ -45,17 +44,67 @@ function sortCampaigns(items: Campaign[], sort: Sort): Campaign[] {
   });
 }
 
-/** A column header you click to sort by it; clicking again flips the order. Words start A→Z, numbers and dates biggest/newest first. */
-function SortHead({ label, k, sort, onSort, className }: { label: string; k: SortKey; sort: Sort; onSort: (s: Sort) => void; className?: string }) {
-  const active = sort.key === k;
+const SORT_LABELS: Record<SortKey, string> = {
+  created: "Created", name: "Name", status: "Status", leads: "Prospects", sent: "Sent", replied: "Replies",
+  reply_rate: "Reply rate", emails: "Emails in sequence",
+};
+
+/** Step 1 is the first email; the rest are follow-ups. */
+function stepLabel(position: number) {
+  return position === 1 ? "First email" : `Follow-up ${position - 1}`;
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <TableHead className={className} aria-sort={active ? (sort.order === "asc" ? "ascending" : "descending") : undefined}>
-      <button type="button" className="inline-flex items-center gap-1 hover:text-foreground"
-        onClick={() => onSort({ key: k, order: active ? (sort.order === "asc" ? "desc" : "asc") : TEXT_KEYS.includes(k) ? "asc" : "desc" })}>
-        {label}
-        {active && (sort.order === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
-      </button>
-    </TableHead>
+    <div className="min-w-0">
+      <div className="text-sm font-semibold tabular-nums">{value}</div>
+      <div className="truncate text-[11px] text-muted-foreground">{label}</div>
+    </div>
+  );
+}
+
+function CampaignCard({ c, actions }: { c: Campaign; actions?: React.ReactNode }) {
+  const bySteps = c.stats.sent_by_step ?? {};
+  const positions = c.steps.map((s, i) => s.position ?? i + 1).sort((a, b) => a - b);
+  return (
+    <div className="relative grid content-start gap-2 rounded-lg border bg-card p-3 text-sm shadow-xs transition-[border-color] focus-within:ring-2 focus-within:ring-ring hover:border-foreground/25">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          {/* the link covers the whole card; the actions menu sits above it */}
+          <Link href={`/campaigns/${c.id}`} className="block truncate font-medium outline-none after:absolute after:inset-0 after:rounded-lg" title={c.name}>
+            {c.name}
+          </Link>
+          {c.last_error ? (
+            <div className="truncate text-xs text-destructive" title={c.last_error}>{c.last_error}</div>
+          ) : (
+            <div className="truncate text-xs text-muted-foreground">{[c.industry, c.target_location].filter(Boolean).join(" · ") || "\u00a0"}</div>
+          )}
+        </div>
+        <div className="relative z-10 -mr-1 -mt-1 flex shrink-0 items-center gap-1">
+          <StatusBadge status={c.status} className="text-[11px]" />
+          {actions}
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-2 border-y py-2">
+        <Stat label="Prospects" value={num(c.stats.leads)} />
+        <Stat label="Sent" value={num(c.stats.sent)} />
+        <Stat label="Replies" value={c.stats.replied ? `${num(c.stats.replied)} · ${pct(c.stats.reply_rate)}` : "0"} />
+      </div>
+      {positions.length > 0 && (
+        <ul className="grid gap-0.5 text-xs" aria-label="Emails sent per step">
+          {positions.map((p) => (
+            <li key={p} className="flex items-center justify-between gap-2">
+              <span className="truncate text-muted-foreground">{stepLabel(p)}</span>
+              <span className="shrink-0 tabular-nums">{num(bySteps[String(p)] ?? 0)} sent</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <CalendarDays className="size-3 shrink-0" aria-hidden />
+        <span title={new Date(c.created_at).toLocaleString()}>Created {relTime(c.created_at)}</span>
+      </div>
+    </div>
   );
 }
 
@@ -184,14 +233,27 @@ function CampaignsList() {
           <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={archived} onChange={(e) => setArchived(e.target.checked)} />
           Show archived
         </label>
+        <div className="ml-auto flex items-center gap-1.5">
+          <NativeSelect aria-label="Sort by" value={sort.key}
+            onChange={(e) => {
+              const key = e.target.value as SortKey;
+              setSort({ key, order: TEXT_KEYS.includes(key) ? "asc" : "desc" });
+            }}>
+            {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => <option key={k} value={k}>Sort: {SORT_LABELS[k]}</option>)}
+          </NativeSelect>
+          <Button variant="outline" size="icon-sm" aria-label={sort.order === "asc" ? "Ascending, click for descending" : "Descending, click for ascending"}
+            onClick={() => setSort({ ...sort, order: sort.order === "asc" ? "desc" : "asc" })}>
+            {sort.order === "asc" ? <ArrowUpNarrowWide /> : <ArrowDownWideNarrow />}
+          </Button>
+        </div>
       </div>
 
       {list.isError ? (
         <ErrorState error={list.error} onRetry={() => list.refetch()} />
       ) : list.isPending ? (
-        <div className="grid gap-2">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-12" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-40 rounded-lg" />
           ))}
         </div>
       ) : items.length === 0 ? (
@@ -208,53 +270,13 @@ function CampaignsList() {
           }
         />
       ) : (
-        <div className="rounded-xl border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <SortHead label="Campaign" k="name" sort={sort} onSort={setSort} />
-                <SortHead label="Status" k="status" sort={sort} onSort={setSort} />
-                <SortHead label="Prospects" k="leads" sort={sort} onSort={setSort} className="text-right" />
-                <SortHead label="Sent" k="sent" sort={sort} onSort={setSort} className="hidden text-right sm:table-cell" />
-                <SortHead label="Replies" k="replied" sort={sort} onSort={setSort} className="hidden text-right md:table-cell" />
-                <SortHead label="Reply rate" k="reply_rate" sort={sort} onSort={setSort} className="hidden text-right md:table-cell" />
-                <SortHead label="Emails" k="emails" sort={sort} onSort={setSort} className="hidden lg:table-cell" />
-                <SortHead label="Created" k="created" sort={sort} onSort={setSort} className="hidden lg:table-cell" />
-                {canWrite && <TableHead><span className="sr-only">Actions</span></TableHead>}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className="max-w-72">
-                    <Link href={`/campaigns/${c.id}`} className="block truncate font-medium hover:underline">
-                      {c.name}
-                    </Link>
-                    {c.last_error ? (
-                      <div className="truncate text-xs text-destructive">{c.last_error}</div>
-                    ) : (c.target_location || c.industry) && (
-                      <div className="truncate text-xs text-muted-foreground">{[c.industry, c.target_location].filter(Boolean).join(" · ")}</div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={c.status} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{num(c.stats.leads)}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums sm:table-cell">{num(c.stats.sent)}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums md:table-cell">{num(c.stats.replied)}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums md:table-cell">{pct(c.stats.reply_rate)}</TableCell>
-                  <TableCell className="hidden lg:table-cell">{c.steps.length}</TableCell>
-                  <TableCell className="hidden text-muted-foreground lg:table-cell">{relTime(c.created_at)}</TableCell>
-                  {canWrite && (
-                    <TableCell className="w-10 text-right">
-                      <RowActions c={c} onAction={(x, name) => action.mutate({ c: x, name })} onRelaunch={(x) => relaunch.mutate(x)}
-                        onAddFollowUp={(x) => router.push(`/campaigns/${x.id}?tab=sequence&add=1`)} onDelete={setDeleting} />
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {items.map((c) => (
+            <CampaignCard key={c.id} c={c} actions={canWrite && (
+              <RowActions c={c} onAction={(x, name) => action.mutate({ c: x, name })} onRelaunch={(x) => relaunch.mutate(x)}
+                onAddFollowUp={(x) => router.push(`/campaigns/${x.id}?tab=sequence&add=1`)} onDelete={setDeleting} />
+            )} />
+          ))}
         </div>
       )}
 

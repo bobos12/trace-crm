@@ -224,7 +224,10 @@ export default function OverviewPage() {
                         {u.campaign} · step {u.step}
                       </div>
                     </div>
-                    <span className="shrink-0 text-xs text-muted-foreground">{dateTime(u.at)}</span>
+                    <span className={u.overdue ? "shrink-0 text-xs font-medium text-destructive" : "shrink-0 text-xs text-muted-foreground"}
+                      title={u.overdue ? "Past due and not sent yet: see Needs attention above" : undefined}>
+                      {u.overdue ? "Overdue · " : ""}{dateTime(u.at)}
+                    </span>
                   </li>
                 ))}
               </ul>

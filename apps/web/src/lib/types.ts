@@ -215,6 +215,8 @@ export type CampaignStats = {
   reply_rate: number;
   /** finished the sequence without replying: who a follow-up added to a completed campaign goes to */
   awaiting_follow_up?: number;
+  /** emails sent per step, keyed by position ("1" = first email, "2"+ = follow-ups) */
+  sent_by_step?: Record<string, number>;
 };
 
 export type Campaign = {
@@ -451,7 +453,7 @@ export type Dashboard = {
     circuit_open: boolean;
     last_synced_at: string | null;
   }[];
-  upcoming: { at: string; email: string; name: string; campaign: string; step: number }[];
+  upcoming: { at: string; email: string; name: string; campaign: string; step: number; overdue?: boolean }[];
   recent_activity: {
     id: string;
     type: string;

@@ -30,3 +30,36 @@ def test_dashboard_buckets_events_by_local_day(client, db):
     replies = {row["date"]: row for row in d["reply_trend"]}
     assert replies[yesterday.isoformat()]["replied"] == 1
     assert d["kpis"]["reply_rate_30d"] == 50.0
+
+
+def test_upcoming_sends_skip_steps_that_cannot_send_yet(client, db, compliance):
+    """A prospect waiting on a draft follow-up keeps its old next_send_at (the sender skips them). That old date
+    is not an upcoming send; a follow-up held until a later "not before" date shows that date instead."""
+    from sqlalchemy import select
+
+    from app.models import CampaignContact, SequenceStep
+    from app.services import sending
+    from tests.test_sending import make_contacts, setup_campaign, setup_mailbox
+
+    mid = setup_mailbox(client, db)
+    [contact_id] = make_contacts(client, "owner@acmebail.com")
+    cid = setup_campaign(client, mid, [contact_id])
+    assert sending.send_due() == {"sent": 1}
+
+    stale = utcnow() - timedelta(days=6)
+    db.execute(CampaignContact.__table__.update().values(next_send_at=stale))
+    db.execute(SequenceStep.__table__.update().where(SequenceStep.position == 2).values(status="draft"))
+    db.commit()
+    assert sending.send_due() == {}  # the sender skips them...
+    assert client.get("/api/dashboard").json()["upcoming"] == []  # ...so it isn't an upcoming send
+
+    later = utcnow() + timedelta(days=3)
+    db.execute(SequenceStep.__table__.update().where(SequenceStep.position == 2).values(status="active", send_at=later))
+    db.commit()
+    [u] = client.get("/api/dashboard").json()["upcoming"]
+    assert u["step"] == 2 and not u["overdue"]
+    assert abs(datetime.fromisoformat(u["at"]) - later) < timedelta(seconds=1)
+    assert db.scalar(select(CampaignContact.next_send_at)) == stale  # nothing about the prospect changed
+
+    stats = client.get(f"/api/campaigns/{cid}").json()["stats"]
+    assert stats["sent_by_step"] == {"1": 1}

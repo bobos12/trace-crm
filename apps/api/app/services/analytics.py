@@ -7,8 +7,8 @@ confirms delivery to external recipients. Rates use accepted messages as the den
 import uuid
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import Date, cast, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Date, and_, cast, func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.models import (
     Campaign,
@@ -19,6 +19,7 @@ from app.models import (
     EmailEvent,
     ScheduledMessage,
     SentMessage,
+    SequenceStep,
 )
 from app.models.base import utcnow
 from app.models.crm import LEAD_STATUSES
@@ -159,13 +160,20 @@ def dashboard(db: Session) -> dict:
 
     totals = summary(db, [EmailEvent.occurred_at >= thirty])
     all_time = summary(db, [])
+    # When each prospect's next email really goes out. The sender skips anyone whose next step is a draft or paused,
+    # and holds a step with a "not before" date until then, without moving their next_send_at: those old dates are
+    # not upcoming sends. A draft or paused step sends nothing until it's turned on, so it isn't listed at all.
+    nxt = aliased(SequenceStep)
+    send_at = func.greatest(CampaignContact.next_send_at, func.coalesce(nxt.send_at, CampaignContact.next_send_at))
     upcoming = db.execute(
-        select(CampaignContact.next_send_at, Contact.email, Contact.first_name, Contact.last_name, Campaign.name,
+        select(send_at, Contact.email, Contact.first_name, Contact.last_name, Campaign.name,
                CampaignContact.current_step)
         .join(Contact, Contact.id == CampaignContact.contact_id)
         .join(Campaign, Campaign.id == CampaignContact.campaign_id)
-        .where(CampaignContact.status == "active", CampaignContact.next_send_at.is_not(None), Campaign.status == "active")
-        .order_by(CampaignContact.next_send_at).limit(10)
+        .join(nxt, and_(nxt.campaign_id == CampaignContact.campaign_id, nxt.position == CampaignContact.current_step + 1))
+        .where(CampaignContact.status == "active", CampaignContact.next_send_at.is_not(None), Campaign.status == "active",
+               Campaign.deleted_at.is_(None), Contact.deleted_at.is_(None), nxt.status == "active")
+        .order_by(send_at).limit(10)
     ).all()
     activities = db.execute(
         select(CrmActivity, Contact.email, Contact.first_name, Contact.last_name)
@@ -200,7 +208,7 @@ def dashboard(db: Session) -> dict:
         "mailbox_health": mailbox_health(db),
         "upcoming": [
             {"at": r[0].isoformat(), "email": r[1], "name": " ".join(p for p in (r[2], r[3]) if p), "campaign": r[4],
-             "step": r[5] + 1} for r in upcoming
+             "step": r[5] + 1, "overdue": r[0] < now} for r in upcoming
         ],
         "recent_activity": [
             {"id": str(a.id), "type": a.type, "summary": a.summary, "created_at": a.created_at.isoformat(),
