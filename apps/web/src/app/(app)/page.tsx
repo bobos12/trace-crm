@@ -225,8 +225,9 @@ export default function OverviewPage() {
                       </div>
                     </div>
                     <span className={u.overdue ? "shrink-0 text-xs font-medium text-destructive" : "shrink-0 text-xs text-muted-foreground"}
-                      title={u.overdue ? "Past due and not sent yet: see Needs attention above" : undefined}>
-                      {u.overdue ? "Overdue · " : ""}{dateTime(u.at)}
+                      title={u.overdue ? "Due over a day ago and not sent yet: see Needs attention above"
+                        : u.due_now ? "Due: goes out on the sender's next run (every 10 minutes in the morning, hourly after that)" : undefined}>
+                      {u.overdue ? "Overdue · " : u.due_now ? "Sending soon · " : ""}{dateTime(u.at)}
                     </span>
                   </li>
                 ))}

@@ -67,7 +67,7 @@ function CampaignCard({ c, actions }: { c: Campaign; actions?: React.ReactNode }
   const bySteps = c.stats.sent_by_step ?? {};
   const positions = c.steps.map((s, i) => s.position ?? i + 1).sort((a, b) => a - b);
   return (
-    <div className="relative grid content-start gap-2 rounded-lg border bg-card p-3 text-sm shadow-xs transition-[border-color] focus-within:ring-2 focus-within:ring-ring hover:border-foreground/25">
+    <div className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 rounded-lg border bg-card p-3 text-sm shadow-xs transition-[border-color] focus-within:ring-2 focus-within:ring-ring hover:border-foreground/25">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           {/* the link covers the whole card; the actions menu sits above it */}

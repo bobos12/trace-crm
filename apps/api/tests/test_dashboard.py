@@ -57,9 +57,20 @@ def test_upcoming_sends_skip_steps_that_cannot_send_yet(client, db, compliance):
     db.execute(SequenceStep.__table__.update().where(SequenceStep.position == 2).values(status="active", send_at=later))
     db.commit()
     [u] = client.get("/api/dashboard").json()["upcoming"]
-    assert u["step"] == 2 and not u["overdue"]
+    assert u["step"] == 2 and not u["overdue"] and not u["due_now"]
     assert abs(datetime.fromisoformat(u["at"]) - later) < timedelta(seconds=1)
     assert db.scalar(select(CampaignContact.next_send_at)) == stale  # nothing about the prospect changed
 
     stats = client.get(f"/api/campaigns/{cid}").json()["stats"]
     assert stats["sent_by_step"] == {"1": 1}
+
+    # due a little while ago: waiting for the sender's next run, not overdue; due over a day ago: overdue
+    db.execute(SequenceStep.__table__.update().where(SequenceStep.position == 2).values(send_at=None))
+    db.execute(CampaignContact.__table__.update().values(next_send_at=utcnow() - timedelta(minutes=50)))
+    db.commit()
+    [u] = client.get("/api/dashboard").json()["upcoming"]
+    assert u["due_now"] and not u["overdue"]
+    db.execute(CampaignContact.__table__.update().values(next_send_at=utcnow() - timedelta(days=2)))
+    db.commit()
+    [u] = client.get("/api/dashboard").json()["upcoming"]
+    assert u["due_now"] and u["overdue"]

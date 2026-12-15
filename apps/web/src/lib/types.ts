@@ -453,7 +453,7 @@ export type Dashboard = {
     circuit_open: boolean;
     last_synced_at: string | null;
   }[];
-  upcoming: { at: string; email: string; name: string; campaign: string; step: number; overdue?: boolean }[];
+  upcoming: { at: string; email: string; name: string; campaign: string; step: number; due_now?: boolean; overdue?: boolean }[];
   recent_activity: {
     id: string;
     type: string;

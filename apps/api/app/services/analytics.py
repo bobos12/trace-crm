@@ -208,7 +208,10 @@ def dashboard(db: Session) -> dict:
         "mailbox_health": mailbox_health(db),
         "upcoming": [
             {"at": r[0].isoformat(), "email": r[1], "name": " ".join(p for p in (r[2], r[3]) if p), "campaign": r[4],
-             "step": r[5] + 1, "overdue": r[0] < now} for r in upcoming
+             "step": r[5] + 1,
+             # the sender runs on a schedule (hourly in the afternoon), so a send due a little while ago is just
+             # waiting for its next run; only one due longer than attention's "stuck" threshold is overdue
+             "due_now": r[0] <= now, "overdue": r[0] <= now - attention.STUCK_AFTER} for r in upcoming
         ],
         "recent_activity": [
             {"id": str(a.id), "type": a.type, "summary": a.summary, "created_at": a.created_at.isoformat(),
