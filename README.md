@@ -84,7 +84,7 @@ Trace-Studio-Outreach/
 ## Look and feel
 
 - **Sky background.** Behind every page is a sky that follows the clock of the computer you are on: dawn (5–8 AM),
-  morning (8–12), afternoon (12–5 PM), sunset (5–8 PM) and night (8 PM–5 AM, with stars). Scenes fade into each
+  morning (8–12), afternoon (12–5 PM), sunset (5–7 PM) and night (7 PM–5 AM, with stars). Scenes fade into each
   other.
 - **Glass.** The sidebar, top bar, cards and tables are frosted glass over the sky.
 - **Theme.** In the account menu (top right) → Theme: **Time of day** switches to dark at 6 PM and back to light at
