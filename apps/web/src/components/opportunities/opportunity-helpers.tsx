@@ -87,7 +87,7 @@ export const WINDOW_POPUP = [
   "fixed z-50 flex flex-col overflow-hidden text-popover-foreground outline-none",
   "inset-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2",
   "sm:h-[min(900px,calc(100dvh-4rem))] sm:w-[min(1180px,calc(100vw-4rem))] sm:rounded-2xl",
-  "bg-popover/80 backdrop-blur-2xl backdrop-saturate-150 ring-1 ring-foreground/10 shadow-[0_40px_120px_-30px_rgb(0_0_0/0.45)]",
+  "glass-window", // see "Glass window" in globals.css
   "transition-[opacity,scale,translate] duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)]",
   "data-starting-style:opacity-0 data-starting-style:scale-[0.94] max-sm:data-starting-style:translate-y-6",
   "data-ending-style:opacity-0 data-ending-style:scale-[0.97] data-ending-style:duration-200 data-ending-style:ease-in",

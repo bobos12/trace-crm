@@ -331,6 +331,31 @@ html { transition: --sky-glow-a 4s ease, --sky-glow-b 4s ease; }
   backdrop-filter: var(--glass-blur);
 }
 
+/* ───────────────────────── Glass window ─────────────────────────
+   The opportunity / subscription window: see-through frosted glass with a glossy sheen across the top and a light
+   edge, so the sky behind shows through. With the plain background it is a solid panel. */
+.glass-window {
+  --glass-tint: rgb(255 255 255 / 0.5);
+  --glass-edge: rgb(255 255 255 / 0.7);
+  --glass-sheen: rgb(255 255 255 / 0.55);
+  background-color: var(--glass-tint);
+  background-image: linear-gradient(160deg, var(--glass-sheen) 0%, transparent 38%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  backdrop-filter: blur(36px) saturate(180%);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 40px 120px -30px rgb(0 0 0 / 0.4);
+}
+.dark .glass-window {
+  --glass-tint: rgb(30 28 42 / 0.42);
+  --glass-edge: rgb(255 255 255 / 0.14);
+  --glass-sheen: rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 40px 120px -30px rgb(0 0 0 / 0.6);
+}
+/* panels and inputs inside the window stay light glass instead of dark boxes */
+:root.sky .glass-window .rounded-xl.border:not([class*="bg-"]) { background-color: rgb(255 255 255 / 0.35); }
+:root.sky.dark .glass-window .rounded-xl.border:not([class*="bg-"]) { background-color: rgb(255 255 255 / 0.05); }
+html:not(.sky) .glass-window { background-color: var(--popover); background-image: none; }
+
 /* Honour the OS "reduce motion" / "show animations" setting */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
