@@ -65,7 +65,7 @@ function StageRow({ s, stages, onSave, onDelete }: {
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("flex items-center gap-2 rounded-lg border bg-popover p-2", isDragging && "relative z-10 shadow-lg ring-2 ring-primary")}
+      className={cn("flex items-center gap-2 rounded-lg border bg-card p-2", isDragging && "relative z-10 shadow-lg ring-2 ring-primary")}
     >
       <button type="button" {...attributes} {...listeners} aria-label={`Reorder ${s.name}`}
         className="cursor-grab touch-none rounded p-0.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing">

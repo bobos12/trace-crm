@@ -356,6 +356,24 @@ html { transition: --sky-glow-a 4s ease, --sky-glow-b 4s ease; }
 :root.sky.dark .glass-window .rounded-xl.border:not([class*="bg-"]) { background-color: rgb(255 255 255 / 0.05); }
 html:not(.sky) .glass-window { background-color: var(--popover); background-image: none; }
 
+/* Menus (dropdowns, select lists, popovers, the notification panel): the same glass, thicker, so the words in a
+   list stay crisp over whatever is behind them. */
+.glass-menu {
+  background-color: rgb(255 255 255 / 0.72);
+  background-image: linear-gradient(160deg, rgb(255 255 255 / 0.6) 0%, transparent 45%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.75);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 16px 40px -12px rgb(0 0 0 / 0.25);
+}
+.dark .glass-menu {
+  background-color: rgb(30 28 42 / 0.72);
+  background-image: linear-gradient(160deg, rgb(255 255 255 / 0.08) 0%, transparent 45%);
+  border-color: rgb(255 255 255 / 0.12);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 16px 40px -12px rgb(0 0 0 / 0.6);
+}
+html:not(.sky) .glass-menu { background-color: var(--popover); background-image: none; }
+
 /* Honour the OS "reduce motion" / "show animations" setting */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
