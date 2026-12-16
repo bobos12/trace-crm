@@ -1,3 +1,19 @@
 {
-    "python.terminal.useEnvFile": true
+    "python.terminal.useEnvFile": true,
+
+    // Hide folders that tools create on their own, so the sidebar shows only the project.
+    // Nothing is deleted: remove a line here to see that folder again.
+    "files.exclude": {
+        "**/.ruff_cache": true,
+        "**/.pytest_cache": true,
+        "**/__pycache__": true,
+        "**/.vercel": true,
+        "**/.next": true,
+        "**/node_modules": true,
+        "**/.venv": true,
+        ".claude": true,
+        ".vscode": true,
+        "var": true,
+        "apps/api/var": true
+    }
 }

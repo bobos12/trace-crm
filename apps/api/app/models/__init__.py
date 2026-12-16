@@ -4,6 +4,8 @@ from app.models.crm import (
     AiPersonalization,
     Company,
     Contact,
+    Contract,
+    ContractEvent,
     CrmActivity,
     CrmNote,
     CrmNoteRevision,
@@ -40,6 +42,8 @@ from app.models.mail import (
 from app.models.tracking import DemoEvent, DemoSession, EngagedHidden, SiteEvent, SiteVisitor, TrackedLink, TrackingEvent
 
 __all__ = [
+    "Contract",
+    "ContractEvent",
     "Subscription",
     "SubscriptionEvent",
     "EngagedHidden",

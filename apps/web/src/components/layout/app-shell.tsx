@@ -9,6 +9,7 @@ import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
+  Signature,
   Building2,
   ChevronsLeft,
   ChevronsRight,
@@ -96,6 +97,10 @@ export const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
       { href: "/suppressions", label: "Suppression List", icon: ShieldBan },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
+  },
+  {
+    label: "Trace Sign",
+    items: [{ href: "/contracts", label: "Contracts", icon: Signature }],
   },
 ];
 

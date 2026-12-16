@@ -21,8 +21,9 @@ import { DirtyContext, WINDOW_BACKDROP, WINDOW_POPUP, money } from "./opportunit
 import { OwnerChip } from "@/components/shared/team-members";
 import { TasksTab } from "./tasks-tab";
 import { EngagementTimelineView } from "@/components/prospects/engagement-timeline";
+import { ContractsTab } from "@/components/contracts/contracts-tab";
 
-export const PANEL_TABS = ["overview", "engagement", "tasks", "notes", "activity"] as const;
+export const PANEL_TABS = ["overview", "engagement", "tasks", "notes", "contracts", "activity"] as const;
 export type PanelTab = (typeof PANEL_TABS)[number];
 
 const STATUS_STYLE: Record<string, string> = {
@@ -128,6 +129,7 @@ export function OpportunityWindow({ contactId, tab, stages, canWrite, onTab, onC
                     <TabsTrigger value="engagement">Engagement</TabsTrigger>
                     <TabsTrigger value="tasks">Tasks{d && d.open_tasks > 0 && <span className="ml-1 rounded-full bg-primary/15 px-1.5 text-[11px] text-signal tabular-nums">{d.open_tasks}</span>}</TabsTrigger>
                     <TabsTrigger value="notes">Notes</TabsTrigger>
+                    <TabsTrigger value="contracts">Contracts</TabsTrigger>
                     <TabsTrigger value="activity">Activity</TabsTrigger>
                   </TabsList>
                 </div>
@@ -140,6 +142,7 @@ export function OpportunityWindow({ contactId, tab, stages, canWrite, onTab, onC
                       <TabsContent value="engagement" className="animate-page-in"><EngagementTimelineView contactId={d.id} /></TabsContent>
                       <TabsContent value="tasks" className="animate-page-in"><TasksTab contactId={d.id} canWrite={canEdit} /></TabsContent>
                       <TabsContent value="notes" className="animate-page-in"><NotesTab contactId={d.id} canWrite={canEdit} /></TabsContent>
+                      <TabsContent value="contracts" className="animate-page-in"><ContractsTab contact={d} canWrite={canWrite} /></TabsContent>
                       <TabsContent value="activity" className="animate-page-in"><ActivityTab contactId={d.id} /></TabsContent>
                     </>
                   )}

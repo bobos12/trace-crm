@@ -9,6 +9,7 @@ It is two programs that work together:
 | --- | --- | --- | --- |
 | `apps/web` | **The website you click around in** (Next.js / React). Every screen, button and colour. | crm.trace-studio.tech | `trace-crm` |
 | `apps/api` | **The server behind it** (Python / FastAPI). Sends the emails, reads replies, keeps the database. | trace-crm-api.vercel.app | `trace-crm-api` |
+| `apps/sign` | **TRACE.SIGN**, the e-signature app (Next.js 14). Holds the PDFs, emails the signers, runs the signing pages. The CRM's **Trace Sign → Contracts** section sends through it. | sign.trace-studio.tech | its own project (not deployed from this repo yet) |
 
 A push to `main` deploys both. Keep the folder names `apps/web` and `apps/api`: Vercel builds from those exact
 paths, and renaming them stops deploys until the Root Directory is changed in Vercel too.
@@ -27,6 +28,7 @@ Trace-Studio-Outreach/
 │   │       │   └── globals.css    colours, the sky background and the glass look
 │   │       ├── components/    the pieces the pages are built from (see below)
 │   │       └── lib/           helpers: talking to the server, dates/money formatting, time of day
+│   ├── sign/                  TRACE.SIGN (e-signatures): its own app; the CRM sends contracts through it (apps/sign/README.md)
 │   └── api/                   THE SERVER (what does the work)
 │       ├── app/
 │       │   ├── api/routes/    the addresses the website calls (/api/opportunities, /api/campaigns, …)
@@ -70,6 +72,8 @@ Trace-Studio-Outreach/
 | How emails are sent or scheduled | `apps/api/app/services/sending.py`, `scheduling.py` |
 | The 3-business-day gap between campaigns | `apps/api/app/services/cooldown.py` |
 | The end-of-day summary email | `apps/api/app/services/daily_summary.py` |
+| Contracts (sending through TRACE.SIGN, status updates) | `apps/api/app/services/contracts.py`; screens in `apps/web/src/components/contracts/` |
+| TRACE.SIGN's look (sky and glass, same as the CRM) | `apps/sign/src/app/globals.css` (end of file) and `apps/sign/src/lib/time-of-day.ts` |
 
 ### Docs (`docs/`)
 

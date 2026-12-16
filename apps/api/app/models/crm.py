@@ -340,3 +340,49 @@ class SubscriptionEvent(UUIDPk, Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
     amount_cents: Mapped[int | None] = mapped_column(BigInteger)
     data: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+
+
+CONTRACT_STATUSES = ("draft", "sent", "completed", "declined", "expired", "voided")
+
+
+class Contract(UUIDPk, Timestamps, Base):
+    """A contract sent for signature through TRACE.SIGN (sign.trace-studio.tech), linked to one prospect.
+
+    TRACE.SIGN holds the PDF, the signing pages and the sealed copy; this row mirrors its status for the CRM and is
+    kept current by TRACE.SIGN's webhook (POST /api/contracts/webhook) and by "Refresh"."""
+
+    __tablename__ = "contracts"
+    __table_args__ = (
+        CheckConstraint(f"status in {CONTRACT_STATUSES}", name="status"),
+        Index("ix_contracts_status_created", "status", "created_at"),
+    )
+
+    contact_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), index=True)
+    sign_document_id: Mapped[str] = mapped_column(String(64), unique=True)  # TRACE.SIGN's document id
+    title: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), default="draft", server_default="draft")
+    template_id: Mapped[str | None] = mapped_column(String(64))
+    template_name: Mapped[str | None] = mapped_column(String(200))
+    # [{id, name, email, role, order, status, viewed_at, signed_at, declined_at}]
+    recipients: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    sent_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # declined, expired or voided
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decline_reason: Mapped[str | None] = mapped_column(String(500))
+    last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ContractEvent(UUIDPk, Base):
+    """Every TRACE.SIGN webhook event, once (its ``id`` makes retries harmless); also the contract's timeline."""
+
+    __tablename__ = "contract_events"
+
+    event_id: Mapped[str] = mapped_column(String(200), unique=True)
+    contract_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("contracts.id", ondelete="CASCADE"), index=True)
+    type: Mapped[str] = mapped_column(String(40))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
+    data: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))

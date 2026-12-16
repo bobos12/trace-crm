@@ -702,7 +702,7 @@ export type ActivityItem = { id: string; type: string; summary: string; at: stri
 export type AppNotification = {
   id: string;
   kind: "task_reminder" | "task_overdue" | "security" | "mailbox" | "assignment" | "demo_completed" | "suppression"
-    | "callback_request" | "demo_click" | "subscription" | "engagement" | "reply";
+    | "callback_request" | "demo_click" | "subscription" | "engagement" | "reply" | "contract";
   title: string;
   body: string | null;
   contact_id: string | null;
@@ -712,6 +712,7 @@ export type AppNotification = {
   due_at: string | null;
   timezone: string | null;
   subscription_id?: string | null;
+  contract_id?: string | null;
   task_status: TaskStatus | "deleted";
   created_at: string;
   fire_at: string;
@@ -977,3 +978,32 @@ export type TodayItem = {
 };
 export type TodayList = { items: TodayItem[]; counts: Partial<Record<TodayGroup, number>> };
 export type TodayOutcome = "talked" | "no_answer" | "voicemail" | "emailed" | "booked" | "not_interested" | "done" | "snooze";
+
+// Trace Sign → Contracts (documents sent for signature through TRACE.SIGN)
+export type ContractStatus = "draft" | "sent" | "completed" | "declined" | "expired" | "voided";
+export type ContractRecipient = {
+  id: string | null; name: string | null; email: string | null; role?: string | null; order: number;
+  status: "pending" | "sent" | "opened" | "signed" | "declined"; viewed_at?: string | null; signed_at?: string | null;
+  declined_at?: string | null;
+};
+export type ContractRow = {
+  id: string; title: string; status: ContractStatus; status_label: string; contact_id: string;
+  first_name: string | null; last_name: string | null; email: string; company_name: string | null;
+  template_name: string | null; sent_by: { id: string; name: string } | null; recipients: ContractRecipient[];
+  signed_count: number; recipient_count: number; created_at: string | null; sent_at: string | null;
+  completed_at: string | null; closed_at: string | null; expires_at: string | null; decline_reason: string | null;
+  last_event_at: string | null;
+  links: { open_in_sign: string; edit_in_sign: string | null; signed_pdf: string | null; audit_pdf: string | null; original_pdf: string };
+};
+export type ContractDetail = ContractRow & {
+  events: { type: string; at: string | null; recipient: { name?: string; email?: string } | null; reason: string | null }[];
+};
+export type ContractSummary = { waiting: number; drafts: number; signed_30d: number; closed_30d: number };
+export type ContractList = { items: ContractRow[]; total: number; page: number; page_size: number; summary: ContractSummary; configured: boolean; sign_url: string };
+export type SignTemplate = {
+  id: string; name: string; description: string | null; pageCount: number; signingOrder: string;
+  roles: { key: string; label: string; order: number }[]; fieldCount: number; updatedAt: string;
+};
+export type ContractConnection = {
+  sign_url: string; api_key_set: boolean; webhook_secret_set: boolean; webhook_url: string; last_event_at: string | null; events: number;
+};

@@ -31,13 +31,16 @@ PUBLIC = {("POST", "/api/auth/login"), ("POST", "/api/auth/login/mfa"), ("POST",
           # trace-studio.tech's server: needs "Authorization: Bearer <TRACKING_WEBHOOK_SECRET>" (401 otherwise, 503 unset)
           ("POST", "/api/track/site-events"),
           # the website's payment events: needs "Authorization: Bearer <SUBSCRIPTION_WEBHOOK_SECRET>" (same rules)
-          ("POST", "/api/subscriptions/webhook")}
+          ("POST", "/api/subscriptions/webhook"),
+          # TRACE.SIGN's contract status events: signed with X-TraceSign-Signature (TRACE_SIGN_WEBHOOK_SECRET); 503 while unset
+          ("POST", "/api/contracts/webhook")}
 # writes any signed-in user may make about themselves
 SELF_SERVICE = {"/api/auth/logout", "/api/auth/password", "/api/auth/sessions/revoke-others", "/api/auth/mfa/setup",
                 "/api/auth/mfa/enable", "/api/auth/mfa/disable", "/api/auth/mfa/recovery-codes",
                 "/api/auth/mfa/email/setup", "/api/auth/mfa/email/enable", "/api/auth/mfa/email/send-code"}
 # POSTs that only compute something from the request body and change nothing
-READ_ONLY_POSTS = {"/api/campaigns/preview"}
+READ_ONLY_POSTS = {"/api/campaigns/preview",
+                   "/api/contracts/{contract_id}/refresh"}  # re-reads the contract from TRACE.SIGN; changes nothing there
 
 
 def _routes(app):

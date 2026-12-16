@@ -97,6 +97,12 @@ class Settings(BaseSettings):
     # Bearer secret trace-studio.tech sends with every payment/subscription event (POST /api/subscriptions/webhook).
     # Separate from the tracking secret: these events add paying customers. The endpoint answers 503 while unset.
     subscription_webhook_secret: str | None = None
+    # TRACE.SIGN (Trace Sign → Contracts). The CRM calls TRACE.SIGN's /api/v1 with the API key (created in TRACE.SIGN
+    # → Settings → API & webhooks, starts with tsk_), and TRACE.SIGN posts status changes to /api/contracts/webhook,
+    # signed with the webhook secret it shows once when the webhook is added (starts with whsec_).
+    trace_sign_url: str = "https://sign.trace-studio.tech"
+    trace_sign_api_key: str | None = None
+    trace_sign_webhook_secret: str | None = None
 
     @field_validator("database_url")
     @classmethod
@@ -171,6 +177,8 @@ class Settings(BaseSettings):
             problems.append("TRACKING_WEBHOOK_SECRET must be at least 32 characters")
         if self.subscription_webhook_secret is not None and len(self.subscription_webhook_secret) < 32:
             problems.append("SUBSCRIPTION_WEBHOOK_SECRET must be at least 32 characters")
+        if self.trace_sign_url and not self.trace_sign_url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+            problems.append("TRACE_SIGN_URL must be an https:// address")
         if self.is_production:
             if not self.cookie_secure:
                 problems.append("COOKIE_SECURE must be true in production")
