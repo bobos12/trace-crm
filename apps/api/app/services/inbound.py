@@ -1,4 +1,4 @@
-"""Reply sync and processing (ARCHITECTURE.md §5).
+"""Reply sync and processing (02-architecture.md §5).
 
 parse raw MIME → classify (bounce / auto-reply / unsubscribe request / human reply) → match to a sent
 message and campaign-contact → effects under a row lock (stop the sequence, suppress, update CRM).

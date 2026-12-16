@@ -1,4 +1,4 @@
-"""Sending engine (ARCHITECTURE.md §4): dispatch → reservation → provider send → result.
+"""Sending engine (02-architecture.md §4): dispatch → reservation → provider send → result.
 
 * Every phase runs in its own short transaction; the provider call happens with no transaction open.
 * Row locks: scheduled message → campaign-contact → mailbox. Reply processing locks the same

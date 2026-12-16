@@ -1,7 +1,7 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import { NotAvailable } from "@/components/not-available";
+import { NotAvailable } from "@/components/shared/coming-soon";
 
 export default function AiPage() {
   return (

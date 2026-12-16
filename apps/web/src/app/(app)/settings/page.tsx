@@ -9,12 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ErrorState, Field, NativeSelect, PageHeader } from "@/components/common";
-import { ScheduleEditor } from "@/components/schedule-editor";
-import { SecuritySettings } from "@/components/security-settings";
-import { useCan, useIsAdmin } from "@/components/app-shell";
-import { WebsiteTrackingCard } from "@/components/website-tracking";
-import { SettingsNav } from "@/components/settings-nav";
+import { ErrorState, Field, NativeSelect, PageHeader } from "@/components/shared/page-parts";
+import { ScheduleEditor } from "@/components/shared/send-schedule-editor";
+import { SecuritySettings } from "@/components/settings/security-settings";
+import { useCan, useIsAdmin } from "@/components/layout/app-shell";
+import { WebsiteTrackingCard } from "@/components/settings/website-tracking-setup";
+import { SettingsNav } from "@/components/settings/settings-nav";
 import { api, errorMessage } from "@/lib/api";
 import type { SettingsResponse } from "@/lib/types";
 

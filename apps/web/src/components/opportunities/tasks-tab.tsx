@@ -10,11 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ConfirmDialog, EmptyState, ErrorState, Field, NativeSelect, Spinner } from "@/components/common";
+import { ConfirmDialog, EmptyState, ErrorState, Field, NativeSelect, Spinner } from "@/components/shared/page-parts";
 import { api, errorMessage } from "@/lib/api";
 import { COMMON_TIMEZONES } from "@/lib/format";
 import type { OppTask } from "@/lib/types";
-import { REMINDER_OPTIONS, dueLabel, reminderLabel, useDirty, useInvalidateOpportunity } from "./shared";
+import { REMINDER_OPTIONS, dueLabel, reminderLabel, useDirty, useInvalidateOpportunity } from "./opportunity-helpers";
 
 type TaskTypes = { task_types: string[]; default_timezone: string };
 type Draft = { title: string; description: string; task_type: string; due_date: string; due_time: string; timezone: string; reminder: string };

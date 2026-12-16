@@ -6,12 +6,12 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, NativeSelect, Spinner } from "@/components/common";
+import { Field, NativeSelect, Spinner } from "@/components/shared/page-parts";
 import { api, errorMessage } from "@/lib/api";
 import { fullName } from "@/lib/format";
 import type { OppDetail, Stage } from "@/lib/types";
-import { useCan, useMe } from "@/components/app-shell";
-import { OwnerSelect } from "@/components/team";
+import { useCan, useMe } from "@/components/layout/app-shell";
+import { OwnerSelect } from "@/components/shared/team-members";
 
 const EMPTY = { first_name: "", last_name: "", company_name: "", email: "", phone: "", stage_id: "", value: "" };
 

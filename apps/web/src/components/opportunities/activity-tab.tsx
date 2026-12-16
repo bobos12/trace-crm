@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState, ErrorState } from "@/components/common";
+import { EmptyState, ErrorState } from "@/components/shared/page-parts";
 import { api } from "@/lib/api";
 import { dateTime, relTime } from "@/lib/format";
 import type { ActivityItem } from "@/lib/types";

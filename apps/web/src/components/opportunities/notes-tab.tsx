@@ -10,11 +10,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ConfirmDialog, EmptyState, ErrorState, Spinner } from "@/components/common";
+import { ConfirmDialog, EmptyState, ErrorState, Spinner } from "@/components/shared/page-parts";
 import { api, errorMessage } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import type { Note, NoteRevision } from "@/lib/types";
-import { useDirty, useInvalidateOpportunity } from "./shared";
+import { useDirty, useInvalidateOpportunity } from "./opportunity-helpers";
 
 function Composer({ contactId }: { contactId: string }) {
   const invalidate = useInvalidateOpportunity(contactId);

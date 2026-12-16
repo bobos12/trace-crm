@@ -10,11 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { EmptyState, ErrorState, PageHeader, Pagination } from "@/components/common";
-import { useCanWrite, useIsAdmin } from "@/components/app-shell";
-import { CopyRow } from "@/components/website-tracking";
+import { EmptyState, ErrorState, PageHeader, Pagination } from "@/components/shared/page-parts";
+import { useCanWrite, useIsAdmin } from "@/components/layout/app-shell";
+import { CopyRow } from "@/components/settings/website-tracking-setup";
 import { OpportunitySections } from "@/components/opportunities/section-tabs";
-import { SUB_TABS, SubStatusBadge, SubscriptionPanel, priceLabel, subMoney, type SubTab } from "@/components/opportunities/subscription-panel";
+import { SUB_TABS, SubStatusBadge, SubscriptionWindow, priceLabel, subMoney, type SubTab } from "@/components/opportunities/subscription-window";
 import { api } from "@/lib/api";
 import { dateTime, fullName, num, relTime, shortDate } from "@/lib/format";
 import type { SubscriptionConnection, SubscriptionList } from "@/lib/types";
@@ -63,7 +63,7 @@ function ConnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
           <DialogTitle>Connect the website</DialogTitle>
           <DialogDescription>
             Give these to the website&apos;s developer. When someone pays, the website sends the event here and the customer
-            appears in this tab. The full spec is in <code>docs/website-subscriptions-webhook.md</code>.
+            appears in this tab. The full spec is in <code>docs/04-website-subscriptions-webhook.md</code>.
           </DialogDescription>
         </DialogHeader>
         {q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isPending ? <Skeleton className="h-40" /> : (
@@ -242,7 +242,7 @@ function Subscriptions() {
             onPage={(p) => replace((x) => (p > 1 ? x.set("page", String(p)) : x.delete("page")))} />
         </>
       )}
-      <SubscriptionPanel id={openId} tab={tab} canWrite={canWrite} isAdmin={isAdmin} onTab={(t) => setPanel(openId, t)} onClose={() => setPanel(null)} />
+      <SubscriptionWindow id={openId} tab={tab} canWrite={canWrite} isAdmin={isAdmin} onTab={(t) => setPanel(openId, t)} onClose={() => setPanel(null)} />
       {isAdmin && <ConnectDialog open={connecting} onOpenChange={setConnecting} />}
     </>
   );

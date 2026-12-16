@@ -12,9 +12,9 @@ import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState, ErrorState, PageHeader } from "@/components/common";
-import { useCanWrite } from "@/components/app-shell";
-import { OpportunityPanel, type PanelTab } from "@/components/opportunities/opportunity-panel";
+import { EmptyState, ErrorState, PageHeader } from "@/components/shared/page-parts";
+import { useCanWrite } from "@/components/layout/app-shell";
+import { OpportunityWindow, type PanelTab } from "@/components/opportunities/opportunity-window";
 import { api, errorMessage } from "@/lib/api";
 import { dateTime, relTime } from "@/lib/format";
 import type { Stage, TodayGroup, TodayItem, TodayList, TodayOutcome, TodayReasonKind } from "@/lib/types";
@@ -217,7 +217,7 @@ export default function TodayPage() {
         </ul>
       )}
 
-      <OpportunityPanel
+      <OpportunityWindow
         contactId={panel?.id ?? null}
         tab={panel?.tab ?? "engagement"}
         stages={stages.data ?? []}

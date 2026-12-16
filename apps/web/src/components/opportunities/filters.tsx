@@ -6,8 +6,8 @@ import { CalendarRange, Search, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/common";
-import { memberName, useTeam } from "@/components/team";
+import { NativeSelect } from "@/components/shared/page-parts";
+import { memberName, useTeam } from "@/components/shared/team-members";
 import type { Stage } from "@/lib/types";
 
 /** Filter keys as they appear in the URL. */

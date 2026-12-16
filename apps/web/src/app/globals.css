@@ -176,6 +176,161 @@
   animation: label-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/* ───────────────────────── Sky background ─────────────────────────
+   Five scenes stacked behind the app (components/layout/sky-background.tsx). <html data-sky-phase="…"> picks the one
+   that matches the clock; scenes cross-fade over 4s. Light theme scenes are pastel so dark text stays readable; dark
+   theme scenes are deep. Two soft glows drift slowly; their colours follow the scene. */
+@property --sky-glow-a { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --sky-glow-b { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+.sky-root { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+html:not(.sky) .sky-root { display: none; }
+.sky-scene, .sky-stars { position: absolute; inset: 0; opacity: 0; transition: opacity 4s ease; }
+
+html[data-sky-phase="dawn"] .sky-dawn,
+html[data-sky-phase="morning"] .sky-morning,
+html[data-sky-phase="afternoon"] .sky-afternoon,
+html[data-sky-phase="evening"] .sky-evening,
+html[data-sky-phase="night"] .sky-night { opacity: 1; }
+
+/* light theme */
+.sky-dawn {
+  background:
+    radial-gradient(60% 50% at 18% 100%, rgb(255 168 122 / 0.55), transparent 70%),
+    radial-gradient(50% 45% at 82% 0%, rgb(196 186 255 / 0.5), transparent 70%),
+    linear-gradient(180deg, #f1e3f1 0%, #fbe2d8 55%, #fde9d6 100%);
+}
+.sky-morning {
+  background:
+    radial-gradient(45% 40% at 88% 4%, rgb(255 222 140 / 0.85), transparent 70%),
+    radial-gradient(60% 55% at 6% 96%, rgb(150 198 255 / 0.6), transparent 70%),
+    linear-gradient(180deg, #c9e0fa 0%, #e3eefb 55%, #fbf1e0 100%);
+}
+.sky-afternoon {
+  background:
+    radial-gradient(55% 45% at 50% -8%, rgb(255 241 204 / 0.8), transparent 70%),
+    radial-gradient(55% 50% at 100% 100%, rgb(255 196 150 / 0.35), transparent 70%),
+    linear-gradient(180deg, #c5dcf5 0%, #e2ecf7 60%, #f7ecdc 100%);
+}
+.sky-evening {
+  background:
+    radial-gradient(60% 50% at 78% 100%, rgb(255 122 74 / 0.45), transparent 70%),
+    radial-gradient(55% 45% at 12% 4%, rgb(190 152 232 / 0.45), transparent 70%),
+    linear-gradient(180deg, #ecdcf0 0%, #f9dccf 55%, #fde7d1 100%);
+}
+.sky-night {
+  background:
+    radial-gradient(35% 30% at 82% 12%, rgb(176 182 240 / 0.6), transparent 70%),
+    radial-gradient(60% 50% at 10% 100%, rgb(196 186 232 / 0.4), transparent 70%),
+    linear-gradient(180deg, #dcdff2 0%, #e7e5f1 60%, #eee9ef 100%);
+}
+
+/* dark theme */
+.dark .sky-dawn {
+  background:
+    radial-gradient(60% 50% at 18% 100%, rgb(255 138 88 / 0.35), transparent 70%),
+    radial-gradient(50% 45% at 82% 0%, rgb(122 118 222 / 0.28), transparent 70%),
+    linear-gradient(180deg, #181a31 0%, #34263f 55%, #5c3439 100%);
+}
+.dark .sky-morning {
+  background:
+    radial-gradient(45% 40% at 88% 4%, rgb(255 202 122 / 0.22), transparent 70%),
+    radial-gradient(60% 55% at 6% 96%, rgb(80 140 222 / 0.25), transparent 70%),
+    linear-gradient(180deg, #0f2236 0%, #152d45 55%, #262c3a 100%);
+}
+.dark .sky-afternoon {
+  background:
+    radial-gradient(55% 45% at 50% -8%, rgb(255 222 160 / 0.18), transparent 70%),
+    radial-gradient(55% 50% at 100% 100%, rgb(255 150 100 / 0.14), transparent 70%),
+    linear-gradient(180deg, #10233a 0%, #172f48 60%, #29283a 100%);
+}
+.dark .sky-evening {
+  background:
+    radial-gradient(60% 50% at 78% 100%, rgb(255 90 51 / 0.34), transparent 70%),
+    radial-gradient(55% 45% at 12% 4%, rgb(140 92 204 / 0.3), transparent 70%),
+    linear-gradient(180deg, #1b1430 0%, #361b31 55%, #4f2420 100%);
+}
+.dark .sky-night {
+  background:
+    radial-gradient(35% 30% at 82% 12%, rgb(158 168 255 / 0.18), transparent 70%),
+    radial-gradient(60% 50% at 10% 100%, rgb(70 60 150 / 0.22), transparent 70%),
+    linear-gradient(180deg, #05070f 0%, #0a0f21 55%, #111428 100%);
+}
+
+/* stars: night (and a few left at dawn) */
+.sky-stars {
+  --star: rgb(255 255 255 / 0.85);
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, var(--star), transparent),
+    radial-gradient(1px 1px at 27% 62%, var(--star), transparent),
+    radial-gradient(1.5px 1.5px at 41% 9%, var(--star), transparent),
+    radial-gradient(1px 1px at 58% 34%, var(--star), transparent),
+    radial-gradient(1px 1px at 66% 78%, var(--star), transparent),
+    radial-gradient(1.5px 1.5px at 79% 22%, var(--star), transparent),
+    radial-gradient(1px 1px at 88% 56%, var(--star), transparent),
+    radial-gradient(1px 1px at 6% 84%, var(--star), transparent),
+    radial-gradient(1px 1px at 35% 41%, var(--star), transparent),
+    radial-gradient(1px 1px at 94% 8%, var(--star), transparent);
+  background-size: 640px 520px;
+  animation: sky-twinkle 6s ease-in-out infinite alternate;
+}
+:root:not(.dark) .sky-stars { --star: rgb(90 92 160 / 0.35); }
+html[data-sky-phase="night"] .sky-stars { opacity: 1; }
+html[data-sky-phase="dawn"] .sky-stars { opacity: 0.25; }
+@keyframes sky-twinkle { from { filter: brightness(0.75); } to { filter: brightness(1.15); } }
+
+/* drifting glows */
+html[data-sky-phase="dawn"] { --sky-glow-a: rgb(255 150 120 / 0.35); --sky-glow-b: rgb(180 160 255 / 0.3); }
+html[data-sky-phase="morning"] { --sky-glow-a: rgb(255 220 150 / 0.35); --sky-glow-b: rgb(140 200 255 / 0.3); }
+html[data-sky-phase="afternoon"] { --sky-glow-a: rgb(255 235 190 / 0.35); --sky-glow-b: rgb(150 200 250 / 0.28); }
+html[data-sky-phase="evening"] { --sky-glow-a: rgb(255 110 70 / 0.32); --sky-glow-b: rgb(180 120 230 / 0.3); }
+html[data-sky-phase="night"] { --sky-glow-a: rgb(120 130 255 / 0.18); --sky-glow-b: rgb(150 100 220 / 0.14); }
+html { transition: --sky-glow-a 4s ease, --sky-glow-b 4s ease; }
+.sky-glow { position: absolute; width: 60vmax; height: 60vmax; border-radius: 9999px; will-change: transform; }
+.sky-glow-a {
+  top: -20vmax; left: -15vmax;
+  background: radial-gradient(closest-side, var(--sky-glow-a), transparent);
+  animation: sky-drift-a 70s ease-in-out infinite alternate;
+}
+.sky-glow-b {
+  bottom: -25vmax; right: -15vmax;
+  background: radial-gradient(closest-side, var(--sky-glow-b), transparent);
+  animation: sky-drift-b 90s ease-in-out infinite alternate;
+}
+@keyframes sky-drift-a { to { transform: translate3d(18vw, 12vh, 0) scale(1.15); } }
+@keyframes sky-drift-b { to { transform: translate3d(-20vw, -10vh, 0) scale(1.1); } }
+
+/* ───────────────────────── Glass ─────────────────────────
+   With the sky on, surfaces turn into frosted glass: translucent fills plus a backdrop blur. */
+:root.sky {
+  --card: rgb(255 253 250 / 0.66);
+  --sidebar: rgb(250 248 243 / 0.5);
+  --glass-bar: rgb(250 248 243 / 0.45);
+  --border: rgb(15 15 13 / 0.1);
+  --sidebar-border: rgb(15 15 13 / 0.08);
+  --glass-blur: blur(22px) saturate(160%);
+}
+:root.sky.dark {
+  --card: rgb(22 22 28 / 0.55);
+  --sidebar: rgb(12 12 18 / 0.45);
+  --glass-bar: rgb(12 12 18 / 0.35);
+  --border: rgb(244 241 233 / 0.1);
+  --sidebar-border: rgb(244 241 233 / 0.08);
+}
+:root.sky body { background: transparent; }
+:root.sky { background: var(--background); }
+
+/* bordered boxes that have no fill of their own (table wrappers, empty states) get the glass fill */
+:root.sky .rounded-xl.border:not([class*="bg-"]),
+:root.sky ul.rounded-lg.border:not([class*="bg-"]) { background-color: var(--card); }
+:root.sky [data-slot="card"],
+:root.sky .glass,
+:root.sky .rounded-xl.border:not([class*="bg-"]),
+:root.sky ul.rounded-lg.border:not([class*="bg-"]) {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
 /* Honour the OS "reduce motion" / "show animations" setting */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Field, NativeSelect } from "@/components/common";
+import { Field, NativeSelect } from "@/components/shared/page-parts";
 import { api, errorMessage } from "@/lib/api";
 import { humanize, num } from "@/lib/format";
 import { LEAD_STATUSES, type Stage } from "@/lib/types";

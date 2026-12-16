@@ -14,8 +14,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ConfirmDialog, EmptyState, ErrorState, Field, NativeSelect, PageHeader, StatusBadge } from "@/components/common";
-import { useCan, useCanWrite } from "@/components/app-shell";
+import { ConfirmDialog, EmptyState, ErrorState, Field, NativeSelect, PageHeader, StatusBadge } from "@/components/shared/page-parts";
+import { useCan, useCanWrite } from "@/components/layout/app-shell";
 import { api, download, errorMessage } from "@/lib/api";
 import { dateTime, num, relTime } from "@/lib/format";
 import type { Campaign, Contact, EnrollResult, ImportList, Page } from "@/lib/types";

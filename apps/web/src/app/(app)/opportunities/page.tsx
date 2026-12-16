@@ -19,16 +19,16 @@ import {
 import { AlarmClock, CalendarClock, Columns3, KanbanSquare, Mail, Phone, Plus, Rows3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ErrorState, PageHeader } from "@/components/common";
-import { useCan, useCanWrite, useIsAdmin, useMe } from "@/components/app-shell";
-import { OwnerChip } from "@/components/team";
+import { ErrorState, PageHeader } from "@/components/shared/page-parts";
+import { useCan, useCanWrite, useIsAdmin, useMe } from "@/components/layout/app-shell";
+import { OwnerChip } from "@/components/shared/team-members";
 import { FilterBar, apiFilters, useOppFilters } from "@/components/opportunities/filters";
 import { OpportunityTable } from "@/components/opportunities/opportunity-table";
-import { OpportunityPanel, PANEL_TABS, type PanelTab } from "@/components/opportunities/opportunity-panel";
+import { OpportunityWindow, PANEL_TABS, type PanelTab } from "@/components/opportunities/opportunity-window";
 import { StageManager } from "@/components/opportunities/stage-manager";
 import { NewOpportunityDialog } from "@/components/opportunities/new-opportunity";
 import { OpportunitySections } from "@/components/opportunities/section-tabs";
-import { dueLabel, money } from "@/components/opportunities/shared";
+import { dueLabel, money } from "@/components/opportunities/opportunity-helpers";
 import { api, errorMessage } from "@/lib/api";
 import { fullName, num } from "@/lib/format";
 import type { BoardStage, OppCard, Stage } from "@/lib/types";
@@ -283,7 +283,7 @@ function OpportunitiesBoard() {
         </DndContext>
         </>
       )}
-      <OpportunityPanel
+      <OpportunityWindow
         contactId={openId}
         tab={tab}
         stages={stages.data ?? []}

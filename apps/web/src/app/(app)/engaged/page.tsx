@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { EmptyState, ErrorState, NativeSelect, PageHeader, Pagination } from "@/components/common";
-import { useCanWrite, useMe } from "@/components/app-shell";
-import { OwnerSelect, useTeam, memberName } from "@/components/team";
-import { LEVEL_HELP, LevelBadge, TEAM_TZ, teamTime, tzLabel } from "@/components/engagement";
-import { OpportunityPanel, type PanelTab } from "@/components/opportunities/opportunity-panel";
-import { ReplySyncControl } from "@/components/reply-sync";
+import { EmptyState, ErrorState, NativeSelect, PageHeader, Pagination } from "@/components/shared/page-parts";
+import { useCanWrite, useMe } from "@/components/layout/app-shell";
+import { OwnerSelect, useTeam, memberName } from "@/components/shared/team-members";
+import { LEVEL_HELP, LevelBadge, TEAM_TZ, teamTime, tzLabel } from "@/components/prospects/engagement-timeline";
+import { OpportunityWindow, type PanelTab } from "@/components/opportunities/opportunity-window";
+import { ReplySyncControl } from "@/components/inbox/check-for-replies";
 import { api, errorMessage } from "@/lib/api";
 import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -344,7 +344,7 @@ export default function EngagedProspectsPage() {
         </>
       )}
 
-      <OpportunityPanel
+      <OpportunityWindow
         contactId={panel?.id ?? null}
         tab={panel?.tab ?? "engagement"}
         stages={stages.data ?? []}

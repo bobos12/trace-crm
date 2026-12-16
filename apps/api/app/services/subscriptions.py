@@ -1,4 +1,4 @@
-"""Website subscriptions: paying customers trace-studio.tech reports (spec: docs/website-subscriptions-webhook.md).
+"""Website subscriptions: paying customers trace-studio.tech reports (spec: docs/04-website-subscriptions-webhook.md).
 
 The website's payment backend posts one JSON event per payment-provider event, server to server, to
 ``POST /api/subscriptions/webhook`` with ``Authorization: Bearer <SUBSCRIPTION_WEBHOOK_SECRET>``.

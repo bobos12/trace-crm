@@ -9,8 +9,8 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field } from "@/components/common";
-import { TraceLogo } from "@/components/brand";
+import { Field } from "@/components/shared/page-parts";
+import { TraceLogo } from "@/components/layout/trace-logo";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { zodResolver } from "@/lib/zod-resolver";
 

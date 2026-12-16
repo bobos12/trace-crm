@@ -1,5 +1,5 @@
 """Website subscriptions: payment events trace-studio.tech posts to POST /api/subscriptions/webhook
-(spec: docs/website-subscriptions-webhook.md), and the Opportunities → Subscriptions tab that lists them."""
+(spec: docs/04-website-subscriptions-webhook.md), and the Opportunities → Subscriptions tab that lists them."""
 
 import copy
 import json

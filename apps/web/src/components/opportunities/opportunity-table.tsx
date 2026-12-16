@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { EmptyState, ErrorState, Pagination, Spinner } from "@/components/common";
-import { OwnerChip, OwnerSelect } from "@/components/team";
+import { EmptyState, ErrorState, Pagination, Spinner } from "@/components/shared/page-parts";
+import { OwnerChip, OwnerSelect } from "@/components/shared/team-members";
 import { api, errorMessage } from "@/lib/api";
 import { dateTime, fullName, num, relTime, shortDate } from "@/lib/format";
 import type { OppList, OppRow } from "@/lib/types";
-import { money } from "./shared";
+import { money } from "./opportunity-helpers";
 
 const PAGE_SIZE = 50;
 type Sort = { key: string; order: "asc" | "desc" };

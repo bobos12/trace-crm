@@ -9,10 +9,10 @@ import { Archive, ArchiveRestore, ArrowDownWideNarrow, ArrowUpNarrowWide, Calend
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ConfirmDialog, EmptyState, ErrorState, NativeSelect, PageHeader, StatusBadge } from "@/components/common";
-import { NewCampaignDialog } from "@/components/campaign/new-campaign-dialog";
-import { SendConfirmDialog } from "@/components/campaign/send-confirm-dialog";
-import { useCanWrite } from "@/components/app-shell";
+import { ConfirmDialog, EmptyState, ErrorState, NativeSelect, PageHeader, StatusBadge } from "@/components/shared/page-parts";
+import { NewCampaignDialog } from "@/components/campaigns/new-campaign-dialog";
+import { SendConfirmDialog } from "@/components/campaigns/send-confirm-dialog";
+import { useCanWrite } from "@/components/layout/app-shell";
 import { api, errorMessage } from "@/lib/api";
 import { num, pct, relTime } from "@/lib/format";
 import type { Campaign } from "@/lib/types";

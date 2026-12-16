@@ -3,13 +3,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { History, UserRound } from "lucide-react";
-import { Spinner } from "@/components/common";
-import { useMe } from "@/components/app-shell";
-import { OwnerChip, OwnerSelect } from "@/components/team";
+import { Spinner } from "@/components/shared/page-parts";
+import { useMe } from "@/components/layout/app-shell";
+import { OwnerChip, OwnerSelect } from "@/components/shared/team-members";
 import { api, errorMessage } from "@/lib/api";
 import { dateTime, relTime } from "@/lib/format";
 import type { ActivityItem, OppDetail, PersonRef } from "@/lib/types";
-import { useInvalidateOpportunity } from "./shared";
+import { useInvalidateOpportunity } from "./opportunity-helpers";
 
 function When({ at }: { at: string | null }) {
   if (!at) return <span className="text-muted-foreground">—</span>;

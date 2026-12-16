@@ -7,11 +7,11 @@ import { AlarmClock, CalendarClock, StickyNote } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field, NativeSelect, Spinner } from "@/components/common";
+import { Field, NativeSelect, Spinner } from "@/components/shared/page-parts";
 import { api, errorMessage } from "@/lib/api";
 import { dateTime, relTime } from "@/lib/format";
 import type { OppDetail, OppStatus, Stage } from "@/lib/types";
-import { dueLabel, useDirty, useInvalidateOpportunity } from "./shared";
+import { dueLabel, useDirty, useInvalidateOpportunity } from "./opportunity-helpers";
 import { OwnershipCard } from "./ownership";
 
 type Form = { first_name: string; last_name: string; company_name: string; email: string; phone: string; stage_id: string; status: OppStatus };

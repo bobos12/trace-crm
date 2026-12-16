@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { PageHeader } from "@/components/common";
-import { ImportFlow } from "@/components/import-flow";
+import { PageHeader } from "@/components/shared/page-parts";
+import { ImportFlow } from "@/components/prospects/import-prospects";
 
 export default function ImportPage() {
   return (
