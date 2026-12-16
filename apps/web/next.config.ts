@@ -29,6 +29,12 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   output: "standalone",
   poweredByHeader: false,
+  experimental: {
+    // Vercel restores .next/cache before each build. With Turbopack's build cache on, a deploy kept serving the old
+    // globals.css (the sky and glass styles were missing in production while every new class was there). Builds
+    // start clean instead; it costs a little build time.
+    turbopackFileSystemCacheForBuild: false,
+  },
   turbopack: {
     rules: {
       "*.css": {
