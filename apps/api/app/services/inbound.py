@@ -34,7 +34,7 @@ from app.models import (
 from app.models.base import utcnow
 from app.providers import get_provider
 from app.providers.base import InboundRaw, ProviderAuthError, ProviderError
-from app.services import app_settings, mailbox_alerts, suppression_alerts
+from app.services import app_settings, follow_ups, mailbox_alerts, suppression_alerts
 from app.services import campaigns as campaign_service
 from app.services.contacts import log_activity, set_lead_status
 from app.services.sending import get_or_create_conversation
@@ -320,6 +320,10 @@ def process(db: Session, account: EmailAccount, item: InboundRaw) -> ReceivedMes
             _advance_stage(db, contact, "replied")
         log_activity(db, contact.id, "reply", (latest_text(p["text"]) or p["subject"] or "")[:500],
                      conversation_id=str(conv.id), intent=intent)
+        if intent != "negative":  # a fresh reply that isn't a "no": alert and plan the answer (services/follow_ups)
+            db.flush()
+            follow_ups.on_signal(db, contact, "reply", (latest_text(p["text"]) or p["subject"] or "")[:500], at,
+                                 conversation_id=str(conv.id))
     db.flush()
     return msg
 

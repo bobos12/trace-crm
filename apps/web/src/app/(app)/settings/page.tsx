@@ -279,8 +279,16 @@ export default function SettingsPage() {
               </Field>
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" className={checkbox} checked={d.notify_on_reply} onChange={(e) => set({ notify_on_reply: e.target.checked })} />
-                New replies
+                New replies: email me right away (a “no” or an unsubscribe isn’t sent)
               </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className={checkbox} checked={d.notify_on_hot_engagement ?? true} onChange={(e) => set({ notify_on_hot_engagement: e.target.checked })} />
+                Hot prospects: email me right away when someone asks for a call back, starts or completes the application, watches the video or taps Call / Text / Book
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Either way, these ring the bell, add a follow-up task due in 2 hours (unless one is already planned) and show on the Today page.
+                Alerts use the notification email, or the daily summary address if this is blank.
+              </p>
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" className={checkbox} checked={d.notify_on_mailbox_error} onChange={(e) => set({ notify_on_mailbox_error: e.target.checked })} />
                 Mailbox errors

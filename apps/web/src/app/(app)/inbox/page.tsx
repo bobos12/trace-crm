@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { cn } from "cn";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -207,13 +208,23 @@ function ThreadView({ id, canWrite, onBack, onDelete }: { id: string; canWrite: 
 }
 
 export default function InboxPageView() {
+  return (
+    <React.Suspense fallback={<Skeleton className="h-64" />}>
+      <InboxView />
+    </React.Suspense>
+  );
+}
+
+function InboxView() {
+  const params = useSearchParams();
   const canWrite = useCanWrite();
   const [view, setView] = React.useState("all");
   const [mailbox, setMailbox] = React.useState("");
   const [search, setSearch] = React.useState("");
   const [q, setQ] = React.useState("");
   const [page, setPage] = React.useState(1);
-  const [selected, setSelected] = React.useState<string | null>(null);
+  // ?c=<conversation id> (from Today) opens that thread
+  const [selected, setSelected] = React.useState<string | null>(() => params.get("c"));
   React.useEffect(() => {
     const t = setTimeout(() => setQ(search.trim()), 300);
     return () => clearTimeout(t);

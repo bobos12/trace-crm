@@ -702,7 +702,7 @@ export type ActivityItem = { id: string; type: string; summary: string; at: stri
 export type AppNotification = {
   id: string;
   kind: "task_reminder" | "task_overdue" | "security" | "mailbox" | "assignment" | "demo_completed" | "suppression"
-    | "callback_request" | "demo_click" | "subscription";
+    | "callback_request" | "demo_click" | "subscription" | "engagement" | "reply";
   title: string;
   body: string | null;
   contact_id: string | null;
@@ -745,7 +745,7 @@ export type SettingsResponse = {
     compliance: { physical_address: string; footer_template: string; list_unsubscribe_header: boolean; suppress_on_unsubscribe_reply: boolean };
     defaults: { daily_limit_per_mailbox: number; campaign_daily_limit: number; min_interval_seconds: number; schedule: Schedule; timezone: string };
     ai: { enabled: boolean; model: string; daily_token_budget: number; max_retries: number; classify_replies: boolean };
-    notifications: { notify_on_reply: boolean; notification_email: string; notify_on_mailbox_error: boolean; daily_summary?: boolean; daily_summary_email?: string; daily_summary_hour?: number };
+    notifications: { notify_on_reply: boolean; notification_email: string; notify_on_mailbox_error: boolean; notify_on_hot_engagement?: boolean; daily_summary?: boolean; daily_summary_email?: string; daily_summary_hour?: number };
     tracking: { click_tracking: boolean; open_tracking: boolean; demo_urls: string[]; demo_origins: string[];
                 scanner_window_seconds: number; retention_days: number };
     [key: string]: Record<string, unknown>;
@@ -952,3 +952,28 @@ export type SubscriptionDetail = SubscriptionRow & {
 export type SubscriptionConnection = {
   endpoint: string; configured: boolean; secret: string | null; last_received_at: string | null; events: number;
 };
+
+/** Today: who to follow up with now (GET /api/today). */
+export type TodayReasonKind = "callback" | "reply" | "application_completed" | "application_started" | "video_watched"
+  | "contact_tap" | "demo_opened" | "task_overdue" | "task_today" | "no_next_step";
+export type TodayGroup = "callbacks" | "replies" | "hot" | "tasks" | "no_next_step";
+export type TodayItem = {
+  contact_id: string;
+  name: string;
+  company_name: string | null;
+  email: string;
+  phone: string | null;
+  state: string | null;
+  lead_status: string;
+  stage: { name: string; color: string } | null;
+  owner: string | null;
+  on_board: boolean;
+  rank: number;
+  top: TodayReasonKind;
+  reasons: { kind: TodayReasonKind; rank: number; label: string; detail: string | null; at: string | null }[];
+  task: { id: string; title: string; task_type: string; due_at: string; overdue: boolean } | null;
+  conversation_id: string | null;
+  last_at: string | null;
+};
+export type TodayList = { items: TodayItem[]; counts: Partial<Record<TodayGroup, number>> };
+export type TodayOutcome = "talked" | "no_answer" | "voicemail" | "emailed" | "booked" | "not_interested" | "done" | "snooze";

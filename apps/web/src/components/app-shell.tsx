@@ -17,6 +17,7 @@ import {
   Inbox,
   KanbanSquare,
   LayoutDashboard,
+  ListTodo,
   ListOrdered,
   LogOut,
   Mail,
@@ -56,7 +57,7 @@ import type { User } from "@/lib/types";
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
 export const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
-  { label: null, items: [{ href: "/", label: "Overview", icon: LayoutDashboard }] },
+  { label: null, items: [{ href: "/", label: "Overview", icon: LayoutDashboard }, { href: "/today", label: "Today", icon: ListTodo }] },
   {
     label: "Sales",
     items: [

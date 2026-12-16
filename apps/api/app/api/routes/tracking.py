@@ -38,7 +38,7 @@ from app.core.db import SessionLocal, get_db
 from app.core.security import load_session
 from app.models import Contact, TrackedLink, User
 from app.models.base import utcnow
-from app.services import engagement, opportunities, site_tracking, tracking
+from app.services import engagement, follow_ups, opportunities, site_tracking, tracking
 
 logger = logging.getLogger("app.tracking")
 
@@ -155,10 +155,11 @@ def _ingest_site(batch: site_tracking.BatchIn) -> dict:
         try:
             result = site_tracking.ingest(db, batch)
             db.commit()
-            return result
         except Exception:
             db.rollback()
             raise
+        follow_ups.deliver_now(db)  # a callback or a hot step: the email goes now, not at the next engine pass
+        return result
 
 
 @demo_router.post("/site-events")

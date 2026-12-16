@@ -42,7 +42,7 @@ from app.models import (
     User,
 )
 from app.models.base import utcnow
-from app.services import app_settings, tracking
+from app.services import app_settings, follow_ups, tracking
 from app.services.normalize import normalize_email
 
 logger = logging.getLogger("app.site_tracking")
@@ -559,6 +559,8 @@ def _once(db: Session, contact: Contact, ev: SiteEvent, key: str, type_: str, su
                        data={"site_key": key, "sid": ev.sid, "site": ev.site, "page": ev.page,
                              "campaign_id": str(ev.campaign_id) if ev.campaign_id else None, **data}))
     db.flush()  # sessions don't autoflush: without this, the next event of the same batch would log it again
+    if type_ in follow_ups.ACTIVITY_SIGNAL:  # a fresh hot step: alert and plan a follow-up (services/follow_ups)
+        follow_ups.on_signal(db, contact, follow_ups.ACTIVITY_SIGNAL[type_], summary, ev.occurred_at)
 
 
 def _milestone(db: Session, contact: Contact, ev: SiteEvent) -> None:
@@ -605,19 +607,24 @@ def notify_callback(db: Session, contact: Contact | None, visitor: SiteVisitor, 
     phone = visitor.phone or (contact.phone if contact else None)
     details = [p for p in (phone, contact.company_name if contact else None, (ev.data or {}).get("agency"),
                            ", ".join(p for p in (ev.city, ev.region) if p)) if p]
-    for uid in _recipients(db, contact):
-        db.add(Notification(user_id=uid, kind="callback_request", title=f"Call back requested: {_who(contact, visitor)}"[:300],
+    notices = [Notification(user_id=uid, kind="callback_request", title=f"Call back requested: {_who(contact, visitor)}"[:300],
                             body=" · ".join(details) or None, contact_id=contact.id if contact else None,
-                            fire_at=ev.occurred_at, data={"tab": "engagement", "phone": phone}))
+                            fire_at=ev.occurred_at, data={"tab": "engagement", "phone": phone})
+               for uid in follow_ups.recipients(db, contact)]
+    db.add_all(notices)
+    if ev.occurred_at >= utcnow() - follow_ups.FRESH:
+        follow_ups.mark_for_email(db, notices, "callback")
 
 
 def _notify_completed(db: Session, contact: Contact, ev: SiteEvent) -> None:
     owner = db.scalar(select(CrmOpportunity.owner_id).where(CrmOpportunity.contact_id == contact.id))
-    users = {owner} if owner else _recipients(db, None)
-    for uid in users:
-        db.add(Notification(user_id=uid, kind="demo_completed", title=f"{_who(contact)}: Completed the application"[:300],
+    users = [owner] if owner else list(_recipients(db, None))
+    notices = [Notification(user_id=uid, kind="demo_completed", title=f"{_who(contact)}: Completed the application"[:300],
                             body=contact.company_name or contact.email, contact_id=contact.id, fire_at=ev.occurred_at,
-                            data={"tab": "engagement"}))
+                            data={"tab": "engagement"}) for uid in users]
+    db.add_all(notices)
+    if ev.occurred_at >= utcnow() - follow_ups.FRESH:
+        follow_ups.mark_for_email(db, notices, "application_completed")
 
 
 # --- readable timeline --------------------------------------------------------------------------------

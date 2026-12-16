@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.core.logging import log
 from app.models import Contact, CrmTask, Notification, User
@@ -68,10 +69,10 @@ def _notify(db: Session, t: CrmTask, kind: str, fire_at: datetime, email: bool) 
 
 
 def _email_enabled(db: Session) -> bool:
-    from app.core.config import get_settings
+    from app.services.follow_ups import alert_address
 
     s = app_settings.get_section(db, "notifications")
-    return bool(get_settings().notify_email_configured and s.get("notification_email") and s.get("email_task_reminders", True))
+    return bool(get_settings().notify_email_configured and alert_address(db) and s.get("email_task_reminders", True))
 
 
 def fire_due(now: datetime | None = None) -> dict:
@@ -107,15 +108,19 @@ def deliver_emails(now: datetime | None = None) -> dict:
         db.execute(Notification.__table__.update().where(
             Notification.email_status == "sending", Notification.created_at < now - EMAIL_STALE)
             .values(email_status="failed", email_error="interrupted while sending; not retried to avoid a duplicate"))
-        to = app_settings.get_section(db, "notifications").get("notification_email")
+        # the notification address, else the daily summary's: whoever set up one of them hears about everything
+        from app.services.follow_ups import alert_address
+
+        to = alert_address(db)
         rows = list(db.scalars(select(Notification).where(Notification.email_status == "pending")
                                .order_by(Notification.created_at).limit(50).with_for_update(skip_locked=True)))
         if not rows:
             db.commit()
             return result
-        if not (to and _email_enabled(db)):
+        # each kind's own setting was checked when the notice was created (pending = wanted)
+        if not (to and get_settings().notify_email_configured):
             for n in rows:
-                n.email_status, n.email_error = "none", "reminder email is not configured"
+                n.email_status, n.email_error = "none", "notification email is not configured"
             db.commit()
             return result
         for n in rows:
@@ -136,10 +141,13 @@ def deliver_emails(now: datetime | None = None) -> dict:
 
 
 def _email_text(n: Notification) -> str:
-    from app.core.config import get_settings
-
-    link = f"{get_settings().public_url.rstrip('/')}/opportunities?open={n.contact_id}&tab=tasks" if n.contact_id else ""
-    return f"{n.title}\n\n{n.body or ''}\n\n{('Open: ' + link) if link else ''}\n\n— Trace CRM task reminder"
+    base = get_settings().public_url.rstrip("/")
+    tab = (n.data or {}).get("tab") or "tasks"
+    link = f"{base}/opportunities?open={n.contact_id}&tab={tab}" if n.contact_id else f"{base}/today"
+    phone = (n.data or {}).get("phone")
+    what = "task reminder" if n.kind.startswith("task_") else "alert"
+    return (f"{n.title}\n\n{n.body or ''}\n{('Phone: ' + phone) if phone else ''}\n\nOpen: {link}\n"
+            f"Everyone to follow up with today: {base}/today\n\n— Trace CRM {what}")
 
 
 def tick(now: datetime | None = None) -> dict:

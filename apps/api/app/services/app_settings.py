@@ -29,6 +29,9 @@ DEFAULTS: dict[str, dict] = {
     "ai": {"enabled": True, "model": "", "daily_token_budget": 200_000, "max_retries": 2, "classify_replies": True},
     "notifications": {"notify_on_reply": True, "notification_email": "", "notify_on_mailbox_error": True,
                       "email_task_reminders": True,
+                      # a callback request, application, video watched or contact tap: bell + email right away, and a
+                      # follow-up task (services/follow_ups.py); replies use notify_on_reply
+                      "notify_on_hot_engagement": True,
                       # end-of-day summary (services/daily_summary.py): to daily_summary_email, else notification_email,
                       # on the default schedule's sending days, at the first engine pass after this hour (defaults
                       # timezone)

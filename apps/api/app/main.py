@@ -103,6 +103,7 @@ def create_app() -> FastAPI:
         opportunities,
         subscriptions,
         suppressions,
+        today,
         tracking,
         unsubscribe,
         video_assets,
@@ -111,7 +112,7 @@ def create_app() -> FastAPI:
 
     for module in (auth, dashboard, contacts, companies, settings_routes, email_accounts, campaigns, mail_sync, inbox, crm,
                    opportunities, notifications, suppressions, analytics, unsubscribe, cron, imports, video_assets, tracking,
-                   subscriptions):
+                   subscriptions, today):
         app.include_router(module.router)
     app.include_router(video_assets.public_router)
     app.include_router(tracking.public_router)

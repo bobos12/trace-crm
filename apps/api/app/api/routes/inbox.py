@@ -13,8 +13,8 @@ from app.providers import get_provider
 from app.providers.base import OutgoingMessage, ProviderError, ProviderUnavailable
 from app.providers.mime import new_message_id
 from app.schemas.mail import ReplyIn
+from app.services import follow_ups, video_assets
 from app.services import inbox as inbox_service
-from app.services import video_assets
 from app.services.contacts import log_activity
 from app.services.inbound import latest_text
 from app.services.rendering import signature_image_html, text_to_html
@@ -219,6 +219,7 @@ def reply(conv_id: uuid.UUID, body: ReplyIn, request: Request, user: User = Depe
     c.last_message_at, c.is_read = now, True
     if c.contact_id:
         log_activity(db, c.contact_id, "email_sent", f"Replied: {text[:300]}", user, conversation_id=str(c.id))
+        follow_ups.complete_reply_tasks(db, c.contact_id, user)  # answered: the automatic "answer their reply" task is done
     audit(db, user, "inbox.reply", "conversation", c.id, request)
     db.commit()
     return {"message": "Reply sent" + (" (sandbox: written to the local outbox)" if mailbox.provider == "sandbox" else "")}

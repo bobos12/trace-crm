@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import writer
 from app.core.db import get_db
 from app.models import EmailAccount, User
-from app.services import inbound
+from app.services import inbound, reminders
 
 router = APIRouter(prefix="/api/inbox", tags=["inbox"])
 
@@ -31,6 +31,8 @@ def sync_replies(force: bool = False, _: User = Depends(writer), db: Session = D
     db.close()  # the sync opens its own short sessions; don't hold a pooled connection while talking to IMAP
     out = inbound.sync_many(min_interval=FORCE_INTERVAL if force else MIN_INTERVAL, max_mailboxes=MAX_MAILBOXES,
                             budget_seconds=BUDGET_SECONDS)
+    if out.get("processed"):
+        reminders.deliver_emails()  # a new reply's alert email goes now, not at the next engine pass
     active = EmailAccount.status.in_(inbound.SYNCABLE)
     # every active mailbox has synced at least this recently ("Synced 2 min ago" is never too optimistic)
     out["last_synced_at"] = db.scalar(select(func.min(EmailAccount.last_synced_at)).where(active))
