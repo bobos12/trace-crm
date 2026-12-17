@@ -15,7 +15,7 @@ import {
 import {
   DATE_FORMATS, DEFAULT_SIZE, EMAIL_RE, FIELD_LABEL, FIELD_TYPES, MIN_SIZE_PT, RECIPIENT_COLORS, normalizeRect, type FieldOptions, type FieldType, type PageInfo, formatDate,
 } from "@/esign/lib/geometry";
-import { api, ApiError, Avatar, Menu, Modal, Spinner, Switch, useToast } from "@/esign/components/ui";
+import { api, ApiError, Avatar, Menu, Modal, OnWindow, Spinner, Switch, useToast } from "@/esign/components/ui";
 import { PdfPage, useFitScale, usePdf } from "@/esign/components/pdf/PdfPages";
 import { FIELD_HINT, FIELD_ICON, fieldFontPx } from "./fieldMeta";
 
@@ -524,15 +524,18 @@ export function Editor({ mode, id, me, defaultDateFormat = "MMM d, yyyy", timeZo
     );
   if (!loaded)
     return (
-      <div className="ed" style={{ placeItems: "center", display: "grid" }}>
-        <div className="spinner" />
-      </div>
+      <OnWindow lockScroll>
+        <div className="ed" style={{ placeItems: "center", display: "grid" }}>
+          <div className="spinner" />
+        </div>
+      </OnWindow>
     );
 
   const previewRecipient = preview ? recipientById.get(preview) : null;
   const backHref = mode === "template" ? "/contracts/templates" : "/contracts/documents?view=drafts";
 
   return (
+    <OnWindow lockScroll>
     <div className="ed" onDragOver={(e) => e.preventDefault()}>
       {/* ── Top bar ── */}
       <header className="ed-top">
@@ -949,6 +952,7 @@ export function Editor({ mode, id, me, defaultDateFormat = "MMM d, yyyy", timeZo
       />
       <SaveTemplateDialog open={tplOpen} onClose={() => setTplOpen(false)} docId={id} defaultName={meta.title} flush={doSave} />
     </div>
+    </OnWindow>
   );
 }
 

@@ -218,7 +218,7 @@ export default async function DocumentDetail({ params: paramsP, searchParams: se
                 <Hash size={14} style={{ marginTop: 2, color: "var(--text-3)" }} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="xs muted">Original SHA-256</div>
-                  <div className="mono" style={{ fontSize: 10.5, overflowWrap: "anywhere" }}>{d.fileSha256}</div>
+                  <div className="mono" style={{ fontSize: 10.5, overflowWrap: "anywhere", wordBreak: "break-all", whiteSpace: "normal" }}>{d.fileSha256}</div>
                 </div>
               </div>
               {d.completedSha256 && (
@@ -226,7 +226,7 @@ export default async function DocumentDetail({ params: paramsP, searchParams: se
                   <Hash size={14} style={{ marginTop: 2, color: "var(--text-3)" }} />
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="xs muted">Signed PDF SHA-256</div>
-                    <div className="mono" style={{ fontSize: 10.5, overflowWrap: "anywhere" }}>{d.completedSha256}</div>
+                    <div className="mono" style={{ fontSize: 10.5, overflowWrap: "anywhere", wordBreak: "break-all", whiteSpace: "normal" }}>{d.completedSha256}</div>
                   </div>
                 </div>
               )}

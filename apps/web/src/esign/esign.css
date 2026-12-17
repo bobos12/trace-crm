@@ -393,7 +393,7 @@ html.dark .esign {
 /* ════════════════════════════════════════════════════
    Document editor
    ════════════════════════════════════════════════════ */
-.esign .ed { position: fixed; inset: 0; display: grid; grid-template-rows: 56px 1fr; background: var(--canvas); z-index: 40; }
+.esign .ed { position: fixed; inset: 0; display: grid; grid-template-rows: 56px 1fr; background: var(--canvas); z-index: 70; }
 .esign .ed-top { display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--border); min-width: 0; }
 .esign .ed-title { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .esign .ed-title input { border: 1px solid transparent; box-shadow: none; background: transparent; font-weight: 600; font-size: 14.5px; height: 32px; max-width: 420px; padding: 0 8px; }
@@ -467,7 +467,7 @@ html.dark .esign {
 .esign .fld-bar button.danger:hover { color: var(--bad); background: var(--bad-soft); }
 @media (pointer: coarse) { .esign .fld .h { width: 16px; height: 16px; } .esign .fld .h.nw, .esign .fld .h.sw { left: -9px; } .esign .fld .h.ne, .esign .fld .h.se { right: -9px; } .esign .fld .h.nw, .esign .fld .h.ne { top: -9px; } .esign .fld .h.sw, .esign .fld .h.se { bottom: -9px; } }
 
-.esign .zoombar { position: fixed; bottom: 18px; left: calc(272px + (100vw - 272px - 288px) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 3px; box-shadow: var(--shadow-md); z-index: 45; }
+.esign .zoombar { position: fixed; bottom: 18px; left: calc(272px + (100vw - 272px - 288px) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 3px; box-shadow: var(--shadow-md); z-index: 75; }
 .esign .zoombar span { font-size: 12px; min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .esign .props { display: flex; flex-direction: column; gap: 12px; }
 .esign .props-empty { color: var(--text-3); font-size: 13px; line-height: 1.55; }
@@ -674,10 +674,16 @@ html.sky.dark .esign .ed { --surface: #161615; --surface-2: #1b1b19; --surface-h
 /* The CRM page already has its own sidebar and padding; Contracts adds a row of tabs on top. */
 .esign-in-crm { min-width: 0; }
 .esign .contracts-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; border-bottom: 1px solid var(--border); }
-.esign .contracts-bar .contracts-tabs { border-bottom: 0; margin-bottom: 0; flex: 1; min-width: 0; }
+.esign .contracts-bar .contracts-tabs { border-bottom: 0; margin-bottom: 0; flex: 1; min-width: 0; flex-wrap: wrap; overflow: visible; row-gap: 0; }
+.esign .contracts-tabs a { padding: 9px 10px; }
 .esign .contracts-tabs .count { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .esign .contracts-tabs .count.hot { color: var(--accent); font-weight: 600; }
-.esign .contracts-bar > .btn { flex-shrink: 0; margin-bottom: 6px; }
+.esign .contracts-bar > .btn { flex-shrink: 0; margin-bottom: 6px; align-self: flex-start; margin-top: 4px; }
 .esign-page { animation: fade-up 0.35s var(--ease); }
 /* The client's signing page: a calm, solid page of its own. */
 .esign-public { min-height: 100vh; background: var(--bg); }
+/* Windows opened over the document editor stay solid like the editor itself, so text behind never shows through. */
+html.sky body:has(.esign .ed) .esign .modal { background-color: var(--surface); background-image: none; border-color: var(--border); }
+html.sky body:has(.esign .ed) .esign .modal-foot { background: var(--surface-2); }
+html.sky.dark body:has(.esign .ed) .esign .modal { background-color: #161615; }
+html.sky:not(.dark) body:has(.esign .ed) .esign .modal { background-color: #ffffff; }

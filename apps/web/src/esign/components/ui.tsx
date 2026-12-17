@@ -148,16 +148,40 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="toasts" aria-live="polite">
-        {items.map((t) => (
-          <div key={t.id} className={`toast ${t.tone === "bad" ? "bad" : ""}`}>
-            {t.tone === "bad" ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
-            {t.text}
-          </div>
-        ))}
-      </div>
+      <OnWindow>
+        <div className="toasts" aria-live="polite">
+          {items.map((t) => (
+            <div key={t.id} className={`toast ${t.tone === "bad" ? "bad" : ""}`}>
+              {t.tone === "bad" ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+              {t.text}
+            </div>
+          ))}
+        </div>
+      </OnWindow>
     </ToastCtx.Provider>
   );
+}
+
+// ── On the window ───────────────────────────────────────────────────────
+
+/**
+ * Renders straight onto the browser window (a portal into <body>), still with the Contracts styles.
+ * Inside the CRM, pages sit in animated and glass panels that would otherwise trap full-screen and
+ * fixed-position pieces (the document editor, toasts) inside the page area.
+ */
+export function OnWindow({ children, lockScroll }: { children: React.ReactNode; lockScroll?: boolean }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setHost(document.body);
+    if (!lockScroll) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [lockScroll]);
+  if (!host) return null;
+  return createPortal(<div className="esign">{children}</div>, host);
 }
 
 // ── Modal ───────────────────────────────────────────────────────────────
