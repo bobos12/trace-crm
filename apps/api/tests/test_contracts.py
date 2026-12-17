@@ -1,4 +1,4 @@
-"""Trace Sign → Contracts: sending through TRACE.SIGN's /api/v1 (faked here) and following its signed webhook."""
+"""Trace Sign → Contracts: sending through the built-in signing API (/sign-api/v1) (faked here) and following its signed webhook."""
 
 import hashlib
 import hmac
@@ -42,15 +42,15 @@ class FakeSign:
         path = url.split("sign.test", 1)[1]
         self.calls.append((method, path, kw))
         req = httpx.Request(method, url)
-        if path == "/api/v1/templates":
+        if path == "/v1/templates":
             return httpx.Response(200, json={"data": [TEMPLATE]}, request=req)
-        if path == "/api/v1/templates/tpl1/documents":
+        if path == "/v1/templates/tpl1/documents":
             d = doc("doc1", "sent" if kw["json"]["send"] else "draft", externalRef=kw["json"]["externalRef"])
             self.docs["doc1"] = d
             return httpx.Response(201, json=d, request=req)
-        if path == "/api/v1/templates/gone/documents":
+        if path == "/v1/templates/gone/documents":
             return httpx.Response(404, json={"error": "Template not found."}, request=req)
-        if path == "/api/v1/documents" and method == "POST":
+        if path == "/v1/documents" and method == "POST":
             data = json.loads(kw["data"]["data"])
             d = doc("doc2", "draft", title=data["title"], externalRef=data["externalRef"],
                     recipients=[{"id": "r9", "name": r["name"], "email": r["email"], "order": 1, "status": "pending"}
@@ -58,11 +58,11 @@ class FakeSign:
             self.docs["doc2"] = d
             return httpx.Response(201, json=d, request=req)
         if path.endswith("/void"):
-            d = {**self.docs[path.split("/")[4]], "status": "voided"}
+            d = {**self.docs[path.split("/")[3]], "status": "voided"}
             return httpx.Response(200, json=d, request=req)
         if path.endswith("/pdf"):
             return httpx.Response(200, content=b"%PDF-1.7 signed", request=req)
-        if path.startswith("/api/v1/documents/"):
+        if path.startswith("/v1/documents/"):
             return httpx.Response(200, json=self.docs[path.rsplit("/", 1)[1]], request=req)
         return httpx.Response(404, json={"error": "nope"}, request=req)
 
@@ -112,9 +112,9 @@ def test_templates_and_sending_from_a_template(sign, client, pat, db):
     c = r.json()
     assert (c["status"], c["title"], c["template_name"], c["signed_count"], c["recipient_count"]) == (
         "sent", "Website build agreement", "Website build agreement", 0, 1)
-    assert c["links"]["open_in_sign"] == "https://sign.test/admin/documents/doc1" and c["links"]["signed_pdf"] is None
+    assert c["links"]["open_in_sign"] == "/contracts/documents/doc1" and c["links"]["signed_pdf"] is None
     _, path, kw = sign.calls[-1]
-    assert path == "/api/v1/templates/tpl1/documents"
+    assert path == "/v1/templates/tpl1/documents"
     assert kw["json"]["recipients"] == {"client": {"name": "Pat Owner", "email": "pat@owner.com"}}
     assert kw["json"]["externalRef"] == f"crm-contact:{pat.id}" and kw["json"]["message"] == "Here it is"
     assert kw["json"]["sender"]["email"] == "admin@trace.studio"
@@ -145,7 +145,7 @@ def test_upload_creates_a_draft_to_finish_in_trace_sign(sign, client, pat):
                     files={"file": ("deal.pdf", b"%PDF-1.4 hello", "application/pdf")})
     assert r.status_code == 201, r.text
     c = r.json()
-    assert c["status"] == "draft" and c["links"]["edit_in_sign"] == "https://sign.test/admin/documents/doc2/edit"
+    assert c["status"] == "draft" and c["links"]["edit_in_sign"] == "/contracts/documents/doc2/edit"
     assert client.post("/api/contracts/upload",
                        data={"contact_id": str(pat.id), "title": "x", "signer_name": "P", "signer_email": "p@x.com"},
                        files={"file": ("x.pdf", b"not a pdf", "application/pdf")}).status_code == 400

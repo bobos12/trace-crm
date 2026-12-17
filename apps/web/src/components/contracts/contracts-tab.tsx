@@ -26,14 +26,14 @@ export function ContractsTab({ contact, canWrite }: { contact: ContractPerson; c
   return (
     <div className="grid gap-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">Contracts sent through TRACE.SIGN. Status updates arrive on their own.</p>
+        <p className="text-sm text-muted-foreground">Contracts sent for signature. Status updates arrive on their own.</p>
         {canWrite && <Button onClick={() => setSending(true)}><Signature /> Send contract</Button>}
       </div>
       {list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : list.isPending ? (
         <div className="grid gap-2"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
       ) : list.data.items.length === 0 ? (
         <EmptyState icon={Signature} title="No contracts yet"
-          description={canWrite ? "Send one from a TRACE.SIGN template, or upload a PDF." : "Contracts sent to this prospect appear here."} />
+          description={canWrite ? "Send one from a template, or upload a PDF." : "Contracts sent to this prospect appear here."} />
       ) : (
         <ul className="divide-y rounded-xl border">
           {list.data.items.map((c) => (

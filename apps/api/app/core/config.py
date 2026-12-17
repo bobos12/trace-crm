@@ -97,10 +97,10 @@ class Settings(BaseSettings):
     # Bearer secret trace-studio.tech sends with every payment/subscription event (POST /api/subscriptions/webhook).
     # Separate from the tracking secret: these events add paying customers. The endpoint answers 503 while unset.
     subscription_webhook_secret: str | None = None
-    # TRACE.SIGN (Trace Sign → Contracts). The CRM calls TRACE.SIGN's /api/v1 with the API key (created in TRACE.SIGN
-    # → Settings → API & webhooks, starts with tsk_), and TRACE.SIGN posts status changes to /api/contracts/webhook,
-    # signed with the webhook secret it shows once when the webhook is added (starts with whsec_).
-    trace_sign_url: str = "https://sign.trace-studio.tech"
+    # Trace Sign → Contracts. Signing is built into the CRM website (apps/web, served under /sign-api). This API calls
+    # its integration API (/sign-api/v1) with the API key (Contracts → Settings → API & webhooks, starts with tsk_), and
+    # it posts status changes to /api/contracts/webhook, signed with the webhook secret (starts with whsec_).
+    trace_sign_url: str = "https://crm.trace-studio.tech/sign-api"
     trace_sign_api_key: str | None = None
     trace_sign_webhook_secret: str | None = None
 

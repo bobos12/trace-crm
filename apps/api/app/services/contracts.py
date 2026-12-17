@@ -1,7 +1,8 @@
-"""Contracts: documents sent for signature through TRACE.SIGN (apps/sign, live at sign.trace-studio.tech).
+"""Contracts: documents sent for signature through the CRM's built-in signing (formerly the separate TRACE.SIGN app).
 
-TRACE.SIGN does the signing: it stores the PDF, emails the signers, runs the signing pages and seals the finished
-copy. The CRM asks it to do things through its integration API (``/api/v1``, Bearer ``TRACE_SIGN_API_KEY``) and keeps
+The signing part lives in the CRM website (apps/web: src/esign, pages under /contracts and /sign, endpoints under
+/sign-api) with its own database. It stores the PDF, emails the signers, runs the signing pages and seals the finished
+copy. This API asks it to do things through its integration API (``/sign-api/v1``, Bearer ``TRACE_SIGN_API_KEY``) and keeps
 one ``Contract`` row per TRACE.SIGN document, linked to a prospect, so contracts show up on the Contracts page, in the
 opportunity window and in the prospect's activity.
 
@@ -101,11 +102,11 @@ def _json(method: str, path: str, **kw) -> dict:
 
 
 def templates() -> list[dict]:
-    return _json("GET", "/api/v1/templates").get("data", [])
+    return _json("GET", "/v1/templates").get("data", [])
 
 
 def fetch_pdf(contract: Contract, which: str) -> tuple[bytes, str]:
-    r = _request("GET", f"/api/v1/documents/{contract.sign_document_id}/pdf", params={"which": which})
+    r = _request("GET", f"/v1/documents/{contract.sign_document_id}/pdf", params={"which": which})
     suffix = {"audit": " (audit trail)", "original": ""}.get(which, " (signed)")
     safe = "".join(ch for ch in contract.title if ch.isalnum() or ch in " -_.,()").strip() or "contract"
     return r.content, f"{safe}{suffix}.pdf"
@@ -241,7 +242,7 @@ def create_from_template(db: Session, user: User, contact: Contact, template_id:
         body["title"] = title
     if message:
         body["message"] = message
-    doc = _json("POST", f"/api/v1/templates/{template_id}/documents", json=body)
+    doc = _json("POST", f"/v1/templates/{template_id}/documents", json=body)
     return _record(db, user, contact, doc, tpl)
 
 
@@ -255,20 +256,20 @@ def create_draft_from_pdf(db: Session, user: User, contact: Contact, pdf: bytes,
     }
     if message:
         data["message"] = message
-    doc = _json("POST", "/api/v1/documents", files={"file": (filename or "contract.pdf", pdf, "application/pdf")},
+    doc = _json("POST", "/v1/documents", files={"file": (filename or "contract.pdf", pdf, "application/pdf")},
                 data={"data": json.dumps(data)})
     return _record(db, user, contact, doc, None)
 
 
 def refresh(db: Session, contract: Contract) -> Contract:
-    apply_document(contract, _json("GET", f"/api/v1/documents/{contract.sign_document_id}"))
+    apply_document(contract, _json("GET", f"/v1/documents/{contract.sign_document_id}"))
     return contract
 
 
 def void(db: Session, user: User, contract: Contract, reason: str) -> Contract:
     if contract.status in TERMINAL:
         raise SignError("This contract is already finished.", 400)
-    doc = _json("POST", f"/api/v1/documents/{contract.sign_document_id}/void", json={"reason": reason})
+    doc = _json("POST", f"/v1/documents/{contract.sign_document_id}/void", json={"reason": reason})
     apply_document(contract, doc)
     if contract.status != "voided":  # a draft can't be voided in TRACE.SIGN's sense; mark it here anyway
         _set_status(contract, "voided", utcnow())
@@ -411,11 +412,11 @@ def ingest(db: Session, ev: dict) -> dict:
 # --- reading ----------------------------------------------------------------------------------------
 
 def links(contract: Contract) -> dict:
-    base = base_url()
     done = contract.status == "completed"
     return {
-        "open_in_sign": f"{base}/admin/documents/{contract.sign_document_id}",
-        "edit_in_sign": f"{base}/admin/documents/{contract.sign_document_id}/edit" if contract.status == "draft" else None,
+        # the Contracts pages are part of the CRM website, so these are same-site links
+        "open_in_sign": f"/contracts/documents/{contract.sign_document_id}",
+        "edit_in_sign": f"/contracts/documents/{contract.sign_document_id}/edit" if contract.status == "draft" else None,
         "signed_pdf": f"/api/contracts/{contract.id}/pdf?which=completed" if done else None,
         "audit_pdf": f"/api/contracts/{contract.id}/pdf?which=audit" if done else None,
         "original_pdf": f"/api/contracts/{contract.id}/pdf?which=original",

@@ -13,6 +13,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip API/unsubscribe/tracked-link proxying, Next internals and static files
-  matcher: ["/((?!api/|u/|t/|_next/|favicon.ico|.*\\.(?:svg|png|jpg|ico|webp)$).*)"],
+  // Skip API/unsubscribe/tracked-link proxying, the public contract-signing pages (/sign/<token>) and their
+  // endpoints (/sign-api/*, which check the CRM session themselves), Next internals and static files
+  matcher: ["/((?!api/|u/|t/|sign/|sign-api/|pdfjs/|brand-sign/|_next/|favicon.ico|.*\\.(?:svg|png|jpg|ico|webp)$).*)"],
 };

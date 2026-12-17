@@ -62,7 +62,7 @@ export function ContractWindow({ id, canWrite, isAdmin, onClose }: {
   };
   const refresh = useMutation({
     mutationFn: () => api<ContractDetail>(`/api/contracts/${id}/refresh`, { method: "POST" }),
-    onSuccess: (c) => { changed(c); toast.success("Up to date with TRACE.SIGN"); },
+    onSuccess: (c) => { changed(c); toast.success("Up to date"); },
     onError: (e) => toast.error("Couldn’t refresh", { description: errorMessage(e) }),
   });
   const cancel = useMutation({
@@ -75,7 +75,7 @@ export function ContractWindow({ id, canWrite, isAdmin, onClose }: {
     onSuccess: () => {
       setRemoving(false);
       qc.invalidateQueries({ queryKey: ["contracts"] });
-      toast.success("Removed from the CRM", { description: "TRACE.SIGN keeps its copy." });
+      toast.success("Removed from this prospect", { description: "The document itself stays in Contracts." });
       onClose();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -129,13 +129,13 @@ export function ContractWindow({ id, canWrite, isAdmin, onClose }: {
                     </>
                   )}
                   {d.links.edit_in_sign && canWrite && (
-                    <a href={d.links.edit_in_sign} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants())}>
-                      <FilePen /> Place fields and send in TRACE.SIGN
+                    <a href={d.links.edit_in_sign} className={cn(buttonVariants())}>
+                      <FilePen /> Place fields and send
                     </a>
                   )}
                   <Button variant="outline" onClick={() => get("original")}><Download /> Original</Button>
-                  <a href={d.links.open_in_sign} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants({ variant: "outline" }))}>
-                    Open in TRACE.SIGN <ExternalLink />
+                  <a href={d.links.open_in_sign} className={cn(buttonVariants({ variant: "outline" }))}>
+                    Open in Contracts <ExternalLink />
                   </a>
                   <Button variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
                     {refresh.isPending ? <Spinner /> : <RefreshCw />} Refresh
@@ -154,7 +154,7 @@ export function ContractWindow({ id, canWrite, isAdmin, onClose }: {
 
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border p-4 sm:grid-cols-3">
                   <Fact label="Template">{d.template_name || "Uploaded PDF"}</Fact>
-                  <Fact label="Sent by">{d.sent_by?.name || "TRACE.SIGN"}</Fact>
+                  <Fact label="Sent by">{d.sent_by?.name || "Contracts"}</Fact>
                   <Fact label="Created">{shortDate(d.created_at) || "—"}</Fact>
                   <Fact label="Sent">{d.sent_at ? dateTime(d.sent_at) : "Not yet"}</Fact>
                   <Fact label={d.status === "completed" ? "Signed" : d.closed_at ? "Closed" : "Expires"}>
@@ -170,7 +170,7 @@ export function ContractWindow({ id, canWrite, isAdmin, onClose }: {
                 <section className="grid gap-2">
                   <h3 className="text-sm font-semibold">Timeline</h3>
                   {d.events.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{d.status === "draft" ? "Nothing yet: it hasn’t been sent." : "No updates received yet. Refresh asks TRACE.SIGN directly."}</p>
+                    <p className="text-sm text-muted-foreground">{d.status === "draft" ? "Nothing yet: it hasn’t been sent." : "No updates received yet. Refresh checks again now."}</p>
                   ) : (
                     <ol className="grid rounded-xl border">
                       {d.events.map((e, i) => {
@@ -209,7 +209,7 @@ export function ContractWindow({ id, canWrite, isAdmin, onClose }: {
         open={removing}
         onOpenChange={setRemoving}
         title="Remove from the CRM?"
-        description="Use this for drafts and tests. Only the CRM’s record is deleted; the document stays in TRACE.SIGN, and nothing is sent to anyone."
+        description="Use this for drafts and tests. Only the link to this prospect is removed; the document stays in Contracts, and nothing is sent to anyone."
         confirmLabel="Remove"
         destructive
         pending={remove.isPending}

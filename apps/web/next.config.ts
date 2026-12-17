@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   output: "standalone",
   poweredByHeader: false,
+  // Contracts (e-signatures): mail, PDF and database libraries use Node APIs and stay outside the bundle.
+  serverExternalPackages: ["nodemailer", "imapflow", "mailparser", "pdf-lib", "pg", "node-forge", "@signpdf/signpdf", "@signpdf/placeholder-pdf-lib", "@signpdf/signer-p12", "@pdf-lib/fontkit"],
   experimental: {
     // Vercel restores .next/cache before each build. With Turbopack's build cache on, a deploy kept serving the old
     // globals.css (the sky and glass styles were missing in production while every new class was there). Builds

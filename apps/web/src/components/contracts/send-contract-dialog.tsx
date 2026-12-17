@@ -62,7 +62,7 @@ function NotConnected({ error }: { error: unknown }) {
   return (
     <p className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
       <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-      <span>{off ? "TRACE.SIGN isn’t connected to the CRM yet. An administrator can connect it from the Contracts page (Connect TRACE.SIGN)." : errorMessage(error)}</span>
+      <span>{off ? "Contracts aren’t switched on for this CRM yet. An administrator needs to finish the setup." : errorMessage(error)}</span>
     </p>
   );
 }
@@ -125,7 +125,7 @@ export function SendContractDialog({ open, onOpenChange, contact, onSent }: {
     }),
     onSuccess: (c, send) => {
       toast.success(send ? "Contract sent for signature" : "Contract saved as a draft", {
-        description: send ? `${c.recipients.map((r) => r.name || r.email).join(", ")} will get an email from TRACE.SIGN.` : "Send it from TRACE.SIGN when it’s ready.",
+        description: send ? `${c.recipients.map((r) => r.name || r.email).join(", ")} will get an email to sign it.` : "Send it from Contracts when it’s ready.",
       });
       done(c);
       close(false);
@@ -161,10 +161,10 @@ export function SendContractDialog({ open, onOpenChange, contact, onSent }: {
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{draft ? "Draft ready in TRACE.SIGN" : "Send a contract"}</DialogTitle>
+          <DialogTitle>{draft ? "Draft ready" : "Send a contract"}</DialogTitle>
           <DialogDescription>
-            {draft ? "Place the signature fields on the pages, then send it from TRACE.SIGN. Its status shows up here on its own."
-              : person ? <>To <span className="font-medium text-foreground">{fullName(person)}</span>{person.company_name ? ` · ${person.company_name}` : ""}. Signed through TRACE.SIGN; every step shows up in the CRM.</>
+            {draft ? "Place the signature fields on the pages, then send it. Its status shows up here on its own."
+              : person ? <>To <span className="font-medium text-foreground">{fullName(person)}</span>{person.company_name ? ` · ${person.company_name}` : ""}. Every step of the signing shows up here.</>
                 : "Pick the prospect it goes to."}
           </DialogDescription>
         </DialogHeader>
@@ -178,8 +178,8 @@ export function SendContractDialog({ open, onOpenChange, contact, onSent }: {
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => close(false)}>Close</Button>
               {draft.links.edit_in_sign && (
-                <a href={draft.links.edit_in_sign} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants())} onClick={() => close(false)}>
-                  Place fields in TRACE.SIGN <ExternalLink />
+                <a href={draft.links.edit_in_sign} className={cn(buttonVariants())} onClick={() => close(false)}>
+                  Place fields <ExternalLink />
                 </a>
               )}
             </div>
@@ -205,7 +205,7 @@ export function SendContractDialog({ open, onOpenChange, contact, onSent }: {
             {mode === "template" ? (
               tpls.isError ? <NotConnected error={tpls.error} /> : tpls.isPending ? <Skeleton className="h-24" /> : !tpls.data.items.length ? (
                 <p className="rounded-xl border px-4 py-3 text-sm text-muted-foreground">
-                  No templates yet. Make one in TRACE.SIGN (Templates → New), or use <button type="button" className="font-medium text-foreground underline" onClick={() => setMode("upload")}>Upload a PDF</button>.
+                  No templates yet. Make one in Contracts (Templates → New), or use <button type="button" className="font-medium text-foreground underline" onClick={() => setMode("upload")}>Upload a PDF</button>.
                 </p>
               ) : (
                 <>
@@ -246,7 +246,7 @@ export function SendContractDialog({ open, onOpenChange, contact, onSent }: {
               )
             ) : (
               <div className="grid gap-3">
-                <Field label="PDF" htmlFor="sc-file" hint="Up to 20 MB. You’ll place the signature fields in TRACE.SIGN next.">
+                <Field label="PDF" htmlFor="sc-file" hint="Up to 20 MB. You’ll place the signature fields next.">
                   <Input id="sc-file" type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
                 </Field>
                 <Field label="Title" htmlFor="sc-utitle"><Input id="sc-utitle" value={title} placeholder={file?.name.replace(/\.pdf$/i, "") || "Contract"} onChange={(e) => setTitle(e.target.value)} maxLength={200} /></Field>
